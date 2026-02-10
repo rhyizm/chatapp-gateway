@@ -1,0 +1,26 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Attach to Azure Functions (Node)",
+      "type": "node",
+      "request": "attach",
+      "port": 9229,
+      "preLaunchTask": "func: host start (inspect)",
+      "restart": true,
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "Debug Hono (src/index.ts)",
+      "type": "node",
+      "request": "launch",
+      "runtimeExecutable": "tsx",
+      "runtimeArgs": ["--inspect", "--enable-source-maps"],
+      "program": "${workspaceFolder}/src/index.ts",
+      "env": {
+        "PORT": "7071"
+      },
+      "skipFiles": ["<node_internals>/**"]
+    }
+  ]
+}
