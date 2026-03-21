@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1773221577152,
+      "tag": "0000_grey_big_bertha",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1773221577153,
+      "tag": "0001_add_users_assets",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1773221577154,
+      "tag": "0002_add_users_family",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1774054851265,
+      "tag": "0003_vengeful_sunset_bain",
+      "breakpoints": true
+    }
+  ]
+}

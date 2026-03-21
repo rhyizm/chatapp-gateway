@@ -43,7 +43,11 @@ export async function callOrchestratorAgent(params: {
       }
     ],
     localTools: {
-      tools: [callAssignedSoftwareEngineerSchema, ListProjectsSchema, SwitchCurrentProjectSchema],
+      tools: [
+        callAssignedSoftwareEngineerSchema,
+        ListProjectsSchema,
+        SwitchCurrentProjectSchema,
+      ],
       handlers: new Map<string, unknown>([
         ['callAssignedSoftwareEngineer', callAssignedSoftwareEngineer],
         ['listProjects', listProjects],

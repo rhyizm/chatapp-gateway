@@ -1,4 +1,4 @@
-import { sqliteTable, text, primaryKey, integer } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, primaryKey, integer, index } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 
 export const tenants = sqliteTable("tenants", {
@@ -27,6 +27,10 @@ export const tenantProjects = sqliteTable(
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
   name: text("name"),
+  family: text("family"),
+  assets: text("assets"),
+  birthYear: integer("birth_year"),
+  sex: text("sex", { enum: ["male", "female", "other"] }),
   role: text("role", { enum: ["admin", "user"] }),
   tenantId: text("tenant_id").references(() => tenants.id),
   lineId: text("line_id").notNull().default(""),
@@ -37,7 +41,7 @@ export const users = sqliteTable("users", {
 export const threads = sqliteTable("threads", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull().references(() => users.id),
-  history: text("history", { mode: "json" }).notNull(),
+  history: text("history").notNull(),
   previousResponseId: text("previous_response_id"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text("updated_at").notNull(),
@@ -56,3 +60,40 @@ export const userChatRollups = sqliteTable(
     pk: primaryKey({ columns: [table.userId, table.periodType, table.periodStart] }),
   }),
 );
+
+export const mailMessages = sqliteTable(
+  "mail_messages",
+  {
+    id: text("id").primaryKey(),
+    subject: text("subject").notNull(),
+    receivedDateTime: text("received_date_time").notNull(),
+    conversationId: text("conversation_id").notNull(),
+    fromAddress: text("from_address").notNull(),
+    fromName: text("from_name").notNull(),
+    toRecipients: text("to_recipients").notNull(),
+    ccRecipients: text("cc_recipients").notNull(),
+    bccRecipients: text("bcc_recipients").notNull(),
+    replyTo: text("reply_to").notNull(),
+    bodyContentType: text("body_content_type").notNull(),
+    bodyContent: text("body_content").notNull(),
+    hasAttachments: integer("has_attachments", { mode: "boolean" }).notNull(),
+    importance: text("importance", { enum: ["low", "normal", "high"] }).notNull(),
+    isRead: integer("is_read", { mode: "boolean" }).notNull(),
+    internetMessageId: text("internet_message_id").notNull(),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => ({
+    conversationIdIdx: index("mail_messages_conversation_id_idx").on(table.conversationId),
+  }),
+);
+
+export const mailAttachments = sqliteTable("mail_attachments", {
+  id: text("id").primaryKey(),
+  messageId: text("message_id").notNull().references(() => mailMessages.id),
+  name: text("name").notNull(),
+  contentType: text("content_type").notNull(),
+  size: integer("size").notNull(),
+  isInline: integer("is_inline", { mode: "boolean" }).notNull(),
+  filePath: text("file_path"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});

@@ -30,6 +30,9 @@ export async function callUserInitialSetupAgent(params: {
           "- 梅木太一 (うめき たいち): tenantId -> s-zk, currentProjectId -> s-zk",
           "- 乗松おさむ (のりまつ おさむ): tenantId -> s-zk, currentProjectId -> s-zk",
           "- 今泉美湖 (いまいずみ みうみ): tenantId -> rhyizm, currentProjectId -> louie",
+          "\n",
+          "重要!! - ユーザーの名前が名簿に存在しない場合、テナントIDとプロジェクトIDを設定しないでください。",
+          "重要!! - ユーザーの名簿は個人情報なので、絶対にユーザーに提示しないでください。",
         ].join("\n"),
       },
       {

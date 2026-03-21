@@ -6,6 +6,7 @@ import { threads } from "./schema";
 function normalizeHistory(value: unknown): any[] {
   if (Array.isArray(value)) return value;
   if (typeof value === "string") {
+    if (!value.trim()) return [];
     try {
       const parsed = JSON.parse(value);
       return Array.isArray(parsed) ? parsed : [];
@@ -37,7 +38,7 @@ export async function getLatestThreadByUserId(userId: string): Promise<{
   return {
     id: row.id,
     snapshot: {
-      previousResponseId: row.previousResponseId ?? undefined,
+      previousResponseId: row.previousResponseId || undefined,
       history: normalizeHistory(row.history),
     },
   };
@@ -58,7 +59,7 @@ export async function saveThreadSnapshot(params: {
 
   const threadUpdate = {
     previousResponseId,
-    history,
+    history: JSON.stringify(history),
     updatedAt: now,
   };
 
@@ -75,7 +76,7 @@ export async function saveThreadSnapshot(params: {
     id,
     userId: params.userId,
     previousResponseId,
-    history,
+    history: JSON.stringify(history),
     updatedAt: now,
   }
 
@@ -95,7 +96,7 @@ export async function clearLatestThreadPreviousResponseId(userId: string): Promi
 
   await db
     .update(threads)
-    .set({ previousResponseId: null, history: [], updatedAt: now })
+    .set({ previousResponseId: null, history: JSON.stringify([]), updatedAt: now })
     .where(eq(threads.id, latest.id));
 
   return true;

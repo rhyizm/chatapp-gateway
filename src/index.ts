@@ -18,7 +18,9 @@ import { incrementUserChatRollups } from "./lib/db/userChatRollups";
 import getDb from "./lib/db/client";
 import { users } from "./lib/db/schema";
 import { getUserByLineId } from "./lib/db/users";
-import { callUserInitialSetupAgent } from "./lib/ai/callUserInitialSetupAgent";
+import { callInheritanceConsultantAgent } from "./lib/ai/callInheritanceConsultantAgent";
+import { fetchMailMessage, fetchAttachments } from "./lib/graphClient";
+import { upsertMailMessage, insertMailAttachment } from "./lib/db/mailMessages";
 
 const loadLocalSettingsEnv = () => {
   const settingsPath = path.resolve(process.cwd(), "local.settings.json");
@@ -43,6 +45,12 @@ loadLocalSettingsEnv();
 
 const app = new Hono();
 
+const parseAdminIds = (value: string | undefined): string[] =>
+  (value ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
 const logger = {
   log: (message: string) => console.log(message),
   warn: (message: string) => console.warn(message),
@@ -57,6 +65,11 @@ app.post("/api/line", async (c) => {
    */
   const channelSecret = process.env.LINE_CHANNEL_SECRET;
   const channelAccessToken = process.env.LINE_CHANNEL_ACCESS_TOKEN;
+  const adminIds = parseAdminIds(process.env.SYSTEM_ADMIN_IDS);
+  const dailyLimit = Number(process.env.DAILY_CHAT_LIMIT ?? "0");
+  const monthlyLimit = Number(process.env.MONTHLY_CHAT_LIMIT ?? "0");
+  const hasDailyLimit = Number.isFinite(dailyLimit) && dailyLimit > 0;
+  const hasMonthlyLimit = Number.isFinite(monthlyLimit) && monthlyLimit > 0;
   if (!channelSecret || !channelAccessToken) {
     logger.error("LINE_CHANNEL_SECRET / LINE_CHANNEL_ACCESS_TOKEN is not set.");
     return c.text("Server misconfigured", 500);
@@ -98,7 +111,7 @@ app.post("/api/line", async (c) => {
           .values({
             id: randomUUID(),
             lineId: lineUserId,
-            tenantId: null,
+            tenantId: "s-zk",
             currentProjectId: null,
             mode: null,
             role: "user",
@@ -115,6 +128,7 @@ app.post("/api/line", async (c) => {
       return c.text("ok", 200);
     }
 
+    const isAdmin = user?.role === "admin" || adminIds.includes(user?.lineId ?? "");
     to = getTo(payload);
 
     logger.log(
@@ -155,16 +169,6 @@ app.post("/api/line", async (c) => {
     // チャット回数制限チェック
     //------------------------------------------------------------
     if (user?.id && receivedMessage) {
-      const adminIds = (process.env.SYSTEM_ADMIN_IDS ?? "")
-        .split(",")
-        .map((value) => value.trim())
-        .filter(Boolean);
-      const isAdmin = adminIds.includes(user.lineId ?? "");
-      const dailyLimit = Number(process.env.DAILY_CHAT_LIMIT ?? "0");
-      const monthlyLimit = Number(process.env.MONTHLY_CHAT_LIMIT ?? "0");
-      const hasDailyLimit = Number.isFinite(dailyLimit) && dailyLimit > 0;
-      const hasMonthlyLimit = Number.isFinite(monthlyLimit) && monthlyLimit > 0;
-
       try {
         const { dayCount, monthCount } = await incrementUserChatRollups(user.id);
 
@@ -188,29 +192,6 @@ app.post("/api/line", async (c) => {
     }
 
     // -----------------------------------------------------------
-    // 初期セットアップ（tenantId 未設定ユーザー）
-    //------------------------------------------------------------
-    if (user?.id && user.tenantId == null && receivedMessage && to) {
-      try {
-        const replyText = await callUserInitialSetupAgent({
-          userId: user.id,
-          content: receivedMessage,
-        });
-
-        if (replyText) {
-          await push(to, channelAccessToken, replyText);
-          logger.log(`Pushed (initial setup): ${replyText}`);
-        } else {
-          logger.warn("Initial setup agent did not return output.");
-        }
-      } catch (e) {
-        logger.error(`Initial setup agent error: ${(e as Error).message}`);
-      }
-
-      return c.text("ok", 200);
-    }
-
-    // -----------------------------------------------------------
     // Responses API Agent 呼び出し
     //------------------------------------------------------------
     const input = [
@@ -220,23 +201,42 @@ app.post("/api/line", async (c) => {
     ].join("\n");
 
     if (to && input) {
-      const aiResponse = await callAgent(user, input, logger);
-      const replyText = aiResponse.text;
+      if (isAdmin) {
+        const aiResponse = await callAgent(user, input, logger);
+        const replyText = aiResponse.text;
 
-      if (!replyText) {
-        if (aiResponse.errorReason === "no_project_root") {
-          return c.text("No project root", 200);
+        if (!replyText) {
+          if (aiResponse.errorReason === "no_project_root") {
+            return c.text("No project root", 200);
+          }
+          logger.error("Responses API Agent did not return output.");
+          return c.text("No message", 200);
         }
-        logger.error("Responses API Agent did not return output.");
-        return c.text("No message", 200);
-      }
 
-      try {
-        await push(to, channelAccessToken, replyText);
-        logger.log(`Pushed: ${replyText}`);
-      } catch (e) {
-        // LINE の再送を誘発しないため、Webhook 返信自体は 200 を返す
-        logger.error(`Push error: ${(e as Error).message}`);
+        try {
+          await push(to, channelAccessToken, replyText);
+          logger.log(`Pushed: ${replyText}`);
+        } catch (e) {
+          // LINE の再送を誘発しないため、Webhook 返信自体は 200 を返す
+          logger.error(`Push error: ${(e as Error).message}`);
+        }
+      } else {
+        const replyText = await callInheritanceConsultantAgent({
+          userId: user?.id ?? null,
+          content: input,
+        });
+
+        if (!replyText) {
+          logger.error("Inheritance consultant agent did not return output.");
+          return c.text("No message", 200);
+        }
+
+        try {
+          await push(to, channelAccessToken, replyText);
+          logger.log(`Pushed: ${replyText}`);
+        } catch (e) {
+          logger.error(`Push error: ${(e as Error).message}`);
+        }
       }
     }
 
@@ -258,6 +258,83 @@ app.post("/api/line", async (c) => {
     }
     return c.text("ok", 200);
   }
+});
+
+app.post("/api/mail", async (c) => {
+  // MS Graph subscription validation
+  const validationToken = c.req.query("validationToken");
+  if (validationToken) {
+    return c.text(validationToken, 200, { "Content-Type": "text/plain" });
+  }
+
+  const body = await c.req.json().catch(() => null);
+  console.log("[/api/mail] Request body:", JSON.stringify(body, null, 2));
+
+  // clientState 検証
+  const expectedClientState = process.env.AZURE_GRAPHQL_CLIENT_STATE;
+  if (expectedClientState) {
+    const allValid = body?.value?.every(
+      (n: { clientState?: string }) => n.clientState === expectedClientState,
+    );
+    if (!allValid) {
+      logger.warn("Invalid clientState for /api/mail.");
+      return c.text("Unauthorized", 401);
+    }
+  }
+
+  // メール内容を取得
+  const userId = process.env.AZURE_MAIL_USER;
+  if (!userId) {
+    logger.error("AZURE_MAIL_USER is not set.");
+    return c.text("", 202);
+  }
+
+  for (const notification of body?.value ?? []) {
+    const messageId = notification.resourceData?.id;
+    if (!messageId) continue;
+
+    try {
+      const message = await fetchMailMessage(userId, messageId);
+      const attachments = message.hasAttachments
+        ? await fetchAttachments(userId, messageId)
+        : [];
+
+      logger.log(`[/api/mail] 件名: ${message.subject}`);
+      logger.log(`[/api/mail] 送信者: ${message.from.emailAddress.address}`);
+      logger.log(`[/api/mail] 宛先: ${message.toRecipients.map((r) => r.emailAddress.address).join(", ")}`);
+      logger.log(`[/api/mail] CC: ${message.ccRecipients.map((r) => r.emailAddress.address).join(", ")}`);
+      logger.log(`[/api/mail] 受信日時: ${message.receivedDateTime}`);
+      logger.log(`[/api/mail] スレッドID: ${message.conversationId}`);
+      logger.log(`[/api/mail] 重要度: ${message.importance}`);
+      logger.log(`[/api/mail] 添付ファイル数: ${attachments.length}`);
+
+      await upsertMailMessage(message);
+      logger.log(`[/api/mail] メッセージをDBに保存: ${message.id}`);
+
+      for (const attachment of attachments) {
+        logger.log(`[/api/mail]   - ${attachment.name} (${attachment.contentType}, ${attachment.size} bytes)`);
+        let savedFilePath: string | null = null;
+        try {
+          const dir = path.join("attachments", message.conversationId);
+          fs.mkdirSync(dir, { recursive: true });
+          const filePath = path.join(dir, attachment.name);
+          const buffer = Buffer.from(attachment.contentBytes, "base64");
+          fs.writeFileSync(filePath, buffer);
+          savedFilePath = filePath;
+          logger.log(`[/api/mail]   保存完了: ${filePath}`);
+        } catch (saveErr) {
+          logger.error(`[/api/mail]   保存失敗: ${attachment.name}: ${(saveErr as Error).message}`);
+        }
+        await insertMailAttachment(attachment, message.id, savedFilePath);
+        logger.log(`[/api/mail]   添付ファイルをDBに保存: ${attachment.id}`);
+      }
+      logger.log(`[/api/mail] 本文: ${message.body.content}`);
+    } catch (err) {
+      logger.error(`Failed to fetch message: ${(err as Error).message}`);
+    }
+  }
+
+  return c.text("", 202);
 });
 
 export default app;
