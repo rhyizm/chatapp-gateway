@@ -97,3 +97,40 @@ export const mailAttachments = sqliteTable("mail_attachments", {
   filePath: text("file_path"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
+
+export const slackMessages = sqliteTable(
+  "slack_messages",
+  {
+    id: text("id").primaryKey(), // 外側の event_id（グローバル一意）
+    teamId: text("team_id").notNull(),
+    channelId: text("channel_id").notNull(),
+    channelType: text("channel_type").notNull(),
+    userId: text("user_id").notNull(),
+    text: text("text").notNull().default(""),
+    ts: text("ts").notNull(),
+    eventTs: text("event_ts").notNull(),
+    clientMsgId: text("client_msg_id"),
+    subtype: text("subtype"),
+    threadTs: text("thread_ts"),
+    parentUserId: text("parent_user_id"),
+    blocks: text("blocks"),
+    hasFiles: integer("has_files", { mode: "boolean" }).notNull().default(false),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => ({
+    channelIdTsIdx: index("slack_messages_channel_id_ts_idx").on(table.channelId, table.ts),
+    threadTsIdx: index("slack_messages_thread_ts_idx").on(table.threadTs),
+  }),
+);
+
+export const slackAttachments = sqliteTable("slack_attachments", {
+  id: text("id").primaryKey(), // Slack file ID
+  messageId: text("message_id").notNull().references(() => slackMessages.id),
+  name: text("name").notNull(),
+  contentType: text("content_type").notNull(),
+  size: integer("size").notNull(),
+  urlPrivate: text("url_private").notNull(),
+  permalink: text("permalink"),
+  filePath: text("file_path"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});

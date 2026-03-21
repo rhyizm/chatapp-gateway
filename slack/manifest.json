@@ -1,0 +1,38 @@
+{
+  "display_information": {
+    "name": "Chat App Gateway"
+  },
+  "features": {
+    "bot_user": {
+      "display_name": "Chat App Gateway"
+    }
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": [
+        "channels:history",
+        "groups:history",
+        "im:history",
+        "mpim:history",
+        "channels:read",
+        "groups:read",
+        "im:read",
+        "mpim:read",
+        "chat:write"
+      ]
+    }
+  },
+  "settings": {
+    "event_subscriptions": {
+      "request_url": "https://chatapp-gateway.misclib.com/api/slack",
+      "bot_events": [
+        "message.channels",
+        "message.groups",
+        "message.im",
+        "message.mpim"
+      ]
+    },
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": false
+  }
+}

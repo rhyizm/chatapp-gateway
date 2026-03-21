@@ -1,0 +1,14 @@
+/**
+ * Mail・Slack など送信元を問わず共通で扱う添付ファイルの型。
+ * 各リポジトリ（mailMessages.ts / slackMessages.ts）がこの型にマッピングして返す。
+ */
+export interface Attachment {
+  id: string;
+  sourceType: "mail" | "slack";
+  sourceId: string;
+  name: string;
+  contentType: string;
+  size: number;
+  filePath: string | null;
+  createdAt: string;
+}

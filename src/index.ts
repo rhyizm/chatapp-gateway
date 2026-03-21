@@ -21,6 +21,7 @@ import { getUserByLineId } from "./lib/db/users";
 import { callInheritanceConsultantAgent } from "./lib/ai/callInheritanceConsultantAgent";
 import { fetchMailMessage, fetchAttachments } from "./lib/graphClient";
 import { upsertMailMessage, insertMailAttachment } from "./lib/db/mailMessages";
+import { createSlackApp } from "./lib/slack/app";
 
 const loadLocalSettingsEnv = () => {
   const settingsPath = path.resolve(process.cwd(), "local.settings.json");
@@ -42,6 +43,9 @@ const loadLocalSettingsEnv = () => {
 };
 
 loadLocalSettingsEnv();
+
+// Slack Bolt App（env var ロード後に初期化。未設定なら null）
+const slackSetup = createSlackApp();
 
 const app = new Hono();
 
@@ -335,6 +339,15 @@ app.post("/api/mail", async (c) => {
   }
 
   return c.text("", 202);
+});
+
+app.post("/api/slack", async (c) => {
+  if (!slackSetup) {
+    logger.error("Slack integration is not configured.");
+    return c.text("Slack integration not configured", 503);
+  }
+  const rawBody = await c.req.text();
+  return slackSetup.slackReceiver.handle(c, rawBody);
 });
 
 export default app;

@@ -1,6 +1,7 @@
 import getDb from "./client";
 import { mailMessages, mailAttachments } from "./schema";
-import type { MailMessage, Attachment } from "../graphClient";
+import type { MailMessage, Attachment as GraphAttachment } from "../graphClient";
+import type { Attachment } from "../../types/attachment";
 
 export async function upsertMailMessage(message: MailMessage): Promise<void> {
   const db = await getDb();
@@ -28,10 +29,10 @@ export async function upsertMailMessage(message: MailMessage): Promise<void> {
 }
 
 export async function insertMailAttachment(
-  attachment: Attachment,
+  attachment: GraphAttachment,
   messageId: string,
   filePath: string | null,
-): Promise<void> {
+): Promise<Attachment> {
   const db = await getDb();
   await db
     .insert(mailAttachments)
@@ -45,4 +46,15 @@ export async function insertMailAttachment(
       filePath,
     })
     .onConflictDoNothing();
+
+  return {
+    id: attachment.id,
+    sourceType: "mail",
+    sourceId: messageId,
+    name: attachment.name,
+    contentType: attachment.contentType,
+    size: attachment.size,
+    filePath,
+    createdAt: new Date().toISOString(),
+  };
 }
