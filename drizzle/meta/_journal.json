@@ -43,6 +43,13 @@
       "when": 1774061993705,
       "tag": "0005_robust_white_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1774079255371,
+      "tag": "0006_parallel_wither",
+      "breakpoints": true
     }
   ]
 }

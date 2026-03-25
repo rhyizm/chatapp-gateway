@@ -1,0 +1,29 @@
+export type SlackChannelConfig = {
+  type: "codex";
+  projectRoot: string;
+  /** "all": 全メッセージに反応 / "mention": @メンション時のみ反応。デフォルト: "all" */
+  triggerOn?: "all" | "mention";
+};
+
+/**
+ * Slack チャンネルID と処理設定のマッピング。
+ * 新しいチャンネルを追加する場合はここにエントリを追加する。
+ */
+export const slackChannelConfigs: Record<string, SlackChannelConfig> = {
+  C0AMTMFKPPD: {
+    type: "codex",
+    projectRoot: "/Users/rhyizm/Repos/kicho-ai",
+  },
+  C0AMS69BXU7: {
+    type: "codex",
+    projectRoot: "/Users/rhyizm/Repos/minocr/app.minocr",
+  },
+  C0ANEBNTHHU: {
+    type: "codex",
+    projectRoot: "/Users/rhyizm/Repos/unified-llm",
+  },
+  C0ANEBXBSSJ: {
+    type: "codex",
+    projectRoot: "/Users/rhyizm/Repos/buzai-navi",
+  }
+};

@@ -123,6 +123,19 @@ export const slackMessages = sqliteTable(
   }),
 );
 
+export const slackCodexThreads = sqliteTable(
+  "slack_codex_threads",
+  {
+    channelId: text("channel_id").notNull(),
+    slackThreadTs: text("slack_thread_ts").notNull(),
+    codexThreadId: text("codex_thread_id").notNull(),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.channelId, table.slackThreadTs] }),
+  }),
+);
+
 export const slackAttachments = sqliteTable("slack_attachments", {
   id: text("id").primaryKey(), // Slack file ID
   messageId: text("message_id").notNull().references(() => slackMessages.id),
