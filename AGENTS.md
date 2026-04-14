@@ -36,3 +36,7 @@
 ## Security & Configuration Tips
 - Keep secrets in `local.settings.json` for local runs and do not commit them.
 - Review connection strings and AI provider keys before sharing logs or screenshots.
+
+## Rules
+• 質問には、まず質問に対して回答をすること。実装に進む必要はない。
+• 実装をする前に必ず実装プランを立てて、そのプランで進めていいかどうかを確認し、指示を仰いでから実装に進むこと。

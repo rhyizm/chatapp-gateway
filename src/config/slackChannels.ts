@@ -25,5 +25,9 @@ export const slackChannelConfigs: Record<string, SlackChannelConfig> = {
   C0ANEBXBSSJ: {
     type: "codex",
     projectRoot: "/Users/rhyizm/Repos/buzai-navi",
-  }
+  },
+  C0AP3MV4FUH: {
+    type: "codex",
+    projectRoot: "/Users/rhyizm/Repos/yquery",
+  },
 };
