@@ -1,0 +1,53 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.22/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.22",
+  "version": "0.1.0",
+  "id": "66e0ce09-ac8d-4371-81ec-d2e0cb6f6f94",
+  "developer": {
+    "name": "chatapp-gateway",
+    "websiteUrl": "https://example.com",
+    "privacyUrl": "https://example.com/privacy",
+    "termsOfUseUrl": "https://example.com/terms"
+  },
+  "name": {
+    "short": "Gateway Agent",
+    "full": "Gateway Microsoft 365 Agent"
+  },
+  "description": {
+    "short": "Microsoft 365 data-grounded channel assistant.",
+    "full": "Reads Teams channel context with resource-specific consent and answers with Microsoft 365 Retrieval API grounding."
+  },
+  "icons": {
+    "color": "color.png",
+    "outline": "outline.png"
+  },
+  "accentColor": "#2B7A78",
+  "bots": [
+    {
+      "botId": "29adcc9d-d519-4587-bfe6-3e324ef3e2d5",
+      "scopes": [
+        "team",
+        "personal"
+      ],
+      "supportsFiles": false,
+      "isNotificationOnly": false
+    }
+  ],
+  "authorization": {
+    "permissions": {
+      "resourceSpecific": [
+        {
+          "name": "ChannelMessage.Read.Group",
+          "type": "Application"
+        }
+      ]
+    }
+  },
+  "webApplicationInfo": {
+    "id": "29adcc9d-d519-4587-bfe6-3e324ef3e2d5",
+    "resource": "api://chatapp-gateway.misclib.com/29adcc9d-d519-4587-bfe6-3e324ef3e2d5"
+  },
+  "validDomains": [
+    "chatapp-gateway.misclib.com"
+  ]
+}

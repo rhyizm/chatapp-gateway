@@ -50,6 +50,13 @@
       "when": 1774079255371,
       "tag": "0006_parallel_wither",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1776144073437,
+      "tag": "0007_adorable_zodiak",
+      "breakpoints": true
     }
   ]
 }

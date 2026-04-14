@@ -147,3 +147,64 @@ export const slackAttachments = sqliteTable("slack_attachments", {
   filePath: text("file_path"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
+
+export const teamsMessages = sqliteTable(
+  "teams_messages",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id"),
+    teamId: text("team_id"),
+    channelId: text("channel_id"),
+    conversationId: text("conversation_id").notNull(),
+    messageId: text("message_id").notNull(),
+    rootMessageId: text("root_message_id").notNull(),
+    replyToId: text("reply_to_id"),
+    fromUserId: text("from_user_id"),
+    fromName: text("from_name"),
+    recipientId: text("recipient_id"),
+    recipientName: text("recipient_name"),
+    text: text("text").notNull().default(""),
+    textFormat: text("text_format"),
+    locale: text("locale"),
+    serviceUrl: text("service_url"),
+    channelData: text("channel_data"),
+    entities: text("entities"),
+    hasAttachments: integer("has_attachments", { mode: "boolean" }).notNull().default(false),
+    createdDateTime: text("created_date_time"),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => ({
+    channelRootIdx: index("teams_messages_channel_root_idx").on(table.channelId, table.rootMessageId),
+    channelCreatedIdx: index("teams_messages_channel_created_idx").on(table.channelId, table.createdDateTime),
+    conversationIdx: index("teams_messages_conversation_idx").on(table.conversationId),
+  }),
+);
+
+export const teamsAttachments = sqliteTable("teams_attachments", {
+  id: text("id").primaryKey(),
+  messageId: text("message_id").notNull().references(() => teamsMessages.id),
+  name: text("name").notNull(),
+  contentType: text("content_type").notNull(),
+  contentUrl: text("content_url"),
+  thumbnailUrl: text("thumbnail_url"),
+  filePath: text("file_path"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const teamsConversationRefs = sqliteTable(
+  "teams_conversation_refs",
+  {
+    conversationId: text("conversation_id").primaryKey(),
+    tenantId: text("tenant_id"),
+    teamId: text("team_id"),
+    channelId: text("channel_id"),
+    serviceUrl: text("service_url").notNull(),
+    botId: text("bot_id"),
+    botName: text("bot_name"),
+    reference: text("reference").notNull(),
+    updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => ({
+    channelIdx: index("teams_conversation_refs_channel_idx").on(table.channelId),
+  }),
+);

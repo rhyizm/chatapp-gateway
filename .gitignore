@@ -23,6 +23,8 @@ project.lock.json
 .secrets
 appsettings.json
 local.settings.json
+.env.local
+*.env.local
 
 node_modules
 dist
