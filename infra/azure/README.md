@@ -4,6 +4,17 @@
 
 通常は Bicep を直接実行せず、`deploy.sh` を使います。`deploy.sh` が Bicep と Azure CLI を正しい順番で実行します。
 
+## Quick Start
+
+通常のセットアップでは、編集対象は [`.env.local`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/.env.local) のみです。デプロイは [`deploy.sh`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/deploy.sh) を実行します。
+
+```sh
+cp infra/azure/.env.example infra/azure/.env.local
+infra/azure/deploy.sh --env infra/azure/.env.local
+```
+
+`01-app-registration.bicep` と `02-bot.bicep` は `deploy.sh` が内部で使用するテンプレートです。通常は直接編集しません。
+
 ## 作成されるもの
 
 `deploy.sh` が作成/更新するもの:
@@ -28,6 +39,25 @@ Bicep/Script だけでは完結しないもの:
 
 Teams app install と RSC 同意は `teams/README.md` を参照してください。
 
+## ファイルの役割
+
+### 編集対象
+
+| ファイル | 役割 |
+|---|---|
+| [`.env.example`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/.env.example) | 設定値のひな形 |
+| [`.env.local`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/.env.local) | 実際の環境値を設定するファイル |
+| [`deploy.sh`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/deploy.sh) | 一括デプロイを実行するスクリプト |
+| [`README.md`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/README.md) | 手順書 |
+
+### 内部実装ファイル
+
+| ファイル | 役割 |
+|---|---|
+| [`01-app-registration.bicep`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/01-app-registration.bicep) | Entra app registration を作成する Bicep テンプレート |
+| [`02-bot.bicep`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/02-bot.bicep) | Azure Bot / Teams channel / OAuth connection を作成する Bicep テンプレート |
+| [`bicepconfig.json`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/bicepconfig.json) | Bicep の拡張設定 |
+
 ## ファイル構成
 
 ```text
@@ -40,15 +70,19 @@ infra/azure/
   README.md
 ```
 
-`01-app-registration.parameters.example.json` と `02-bot.parameters.example.json` は、Bicep を個別に実行したい場合の参考用です。通常は編集不要です。
-
-## 1. env file を作る
+## 1. `.env.local` を作成する
 
 ```sh
 cp infra/azure/.env.example infra/azure/.env.local
 ```
 
-`infra/azure/.env.local` を編集します。
+編集対象の設定ファイルは次です。
+
+```text
+infra/azure/.env.local
+```
+
+このファイルに Azure / Teams 環境の値を設定します。
 
 ```env
 AZURE_SUBSCRIPTION_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
@@ -89,6 +123,24 @@ TEAMS_APP_ID=
 | `OAUTH_SCOPES` | OAuth connection が要求する delegated scopes |
 | `TEAMS_APP_ID` | Teams app manifest の ID。空なら `deploy.sh` が GUID を生成 |
 
+### 値の決め方
+
+| env | 設定方法 |
+|---|---|
+| `AZURE_SUBSCRIPTION_ID` | Azure Portal または `az account show` で確認する |
+| `AZURE_RESOURCE_GROUP` | 任意の resource group 名を設定する |
+| `AZURE_LOCATION` | 任意の Azure region を設定する |
+| `BOT_DOMAIN` | 公開済みの gateway のドメイン名 |
+| `APP_DISPLAY_NAME` | 任意の app registration 表示名を設定する |
+| `APP_UNIQUE_NAME` | 任意の一意名を設定する。一度決めたら変更しない |
+| `INCLUDE_EXTERNAL_ITEM_READ_ALL` | 必要に応じて `true` または `false` を設定する |
+| `BOT_NAME` | 任意の Azure Bot resource 名を設定する |
+| `BOT_DISPLAY_NAME` | 任意の Bot 表示名を設定する |
+| `BOT_SKU` | `F0` または `S1` を設定する |
+| `OAUTH_CONNECTION_NAME` | OAuth connection 名を設定する。通常は `Microsoft365` |
+| `OAUTH_SCOPES` | 必要な delegated scopes を設定する |
+| `TEAMS_APP_ID` | 通常は空欄のままでよい。`deploy.sh` が生成する |
+
 ## 2. Azure にログインする
 
 ```sh
@@ -109,7 +161,7 @@ infra/azure/deploy.sh --env infra/azure/.env.local
 infra/azure/deploy.sh
 ```
 
-`deploy.sh` は次の順番で処理します。
+`deploy.sh` は内部で次の順番に処理します。
 
 1. `.env.local` を読む
 2. resource group を作成または確認する
@@ -121,9 +173,9 @@ infra/azure/deploy.sh
 8. `teams/manifest.template.json` から `teams/generated/manifest.json` を生成する
 9. `local.settings.json` / app settings に入れる値を表示する
 
-## 4. 出力された値をアプリ設定に入れる
+## 4. 出力値
 
-`deploy.sh` の最後に次のような値が表示されます。
+`deploy.sh` の最後に、アプリ側へ設定する値が表示されます。出力例は次の通りです。
 
 ```text
 MicrosoftAppId=...
@@ -133,7 +185,9 @@ TEAMS_OAUTH_CONNECTION_NAME=Microsoft365
 TEAMS_GRAPH_OBO_SCOPES=https://graph.microsoft.com/.default
 ```
 
-ローカル実行で使うファイルは、repo 直下の次のファイルです。
+## 5. 出力された値をどこに入れるか
+
+ローカル実行で設定するファイルは、repo 直下のこのファイルです。
 
 ```text
 /Users/rhyizm/Repos/chatapp-gateway/local.settings.json
@@ -168,7 +222,7 @@ Azure App Service / Azure Functions などにデプロイする場合は、`loca
 
 `MicrosoftAppPassword` は secret です。安全な場所に保存してください。`deploy.sh` 実行後に Azure CLI から同じ値を再取得することはできません。
 
-## 5. admin consent を付与する
+## 6. admin consent を付与する
 
 `deploy.sh` は Graph delegated permission を app registration に宣言します。ただし tenant の設定によっては admin consent が別途必要です。
 
@@ -181,7 +235,7 @@ Portal で行う場合:
 5. `API permissions` を開く
 6. `Grant admin consent for <tenant>` をクリックする
 
-## 6. Teams manifest を使う
+## 7. Teams manifest を使う
 
 Teams にアップロードするアプリパッケージは zip ファイルです。zip の直下に次の3ファイルが必要です。
 
