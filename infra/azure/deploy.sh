@@ -153,8 +153,41 @@ APP_OUTPUT="$(az deployment group create \
 
 MICROSOFT_APP_ID="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["applicationClientId"]["value"])' <<<"$APP_OUTPUT")"
 MICROSOFT_APP_TENANT_ID="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["microsoftAppTenantId"]["value"])' <<<"$APP_OUTPUT")"
+APP_OBJECT_ID="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["applicationObjectId"]["value"])' <<<"$APP_OUTPUT")"
 export MICROSOFT_APP_ID
 export MICROSOFT_APP_TENANT_ID
+
+# identifierUris には appId が必要なため Bicep では設定できない。
+# webApplicationInfo.resource / tokenExchangeUrl と完全一致させる。
+APPLICATION_ID_URI="api://${BOT_DOMAIN}/botid-${MICROSOFT_APP_ID}"
+echo "Setting Application ID URI for Teams SSO: ${APPLICATION_ID_URI}"
+az ad app update \
+  --id "$MICROSOFT_APP_ID" \
+  --identifier-uris "$APPLICATION_ID_URI"
+
+# preAuthorizedApplications は oauth2PermissionScopes と同一 Bicep オペレーションで設定すると
+# Graph API がスコープをまだ認識できないためエラーになる。スコープ登録後にここで設定する。
+# Teams desktop/web: 1fec8e78-... Teams web: 5e3ce6c0-...
+ACCESS_AS_USER_SCOPE_ID='bce82e58-a3ad-4a76-9e71-2dbf2b0cdb72'
+echo "Configuring preAuthorizedApplications for Teams SSO..."
+az rest \
+  --method PATCH \
+  --url "https://graph.microsoft.com/v1.0/applications/${APP_OBJECT_ID}" \
+  --headers "Content-Type=application/json" \
+  --body "{
+    \"api\": {
+      \"preAuthorizedApplications\": [
+        {
+          \"appId\": \"1fec8e78-bce4-4aaf-ab1b-5451cc387264\",
+          \"delegatedPermissionIds\": [\"${ACCESS_AS_USER_SCOPE_ID}\"]
+        },
+        {
+          \"appId\": \"5e3ce6c0-2b1f-4285-8d4b-75ee78787346\",
+          \"delegatedPermissionIds\": [\"${ACCESS_AS_USER_SCOPE_ID}\"]
+        }
+      ]
+    }
+  }"
 
 echo "Creating client secret for app: $MICROSOFT_APP_ID"
 SECRET_OUTPUT="$(az ad app credential reset \
@@ -176,6 +209,7 @@ cat > "$BOT_PARAMS" <<JSON
     "microsoftAppPassword": { "value": "$(printf '%s' "$MICROSOFT_APP_PASSWORD" | json_escape)" },
     "oauthConnectionName": { "value": "$(printf '%s' "$OAUTH_CONNECTION_NAME" | json_escape)" },
     "oauthScopes": { "value": "$(printf '%s' "$OAUTH_SCOPES" | json_escape)" },
+    "applicationIdUri": { "value": "$(printf '%s' "$APPLICATION_ID_URI" | json_escape)" },
     "skuName": { "value": "$(printf '%s' "$BOT_SKU" | json_escape)" }
   }
 }

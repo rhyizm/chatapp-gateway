@@ -26,6 +26,9 @@ param oauthConnectionName string = 'Microsoft365'
 @description('OAuth scopes requested by the Azure Bot OAuth connection.')
 param oauthScopes string = 'openid profile offline_access Files.Read.All Sites.Read.All'
 
+@description('Application ID URI used for Teams SSO token exchange. Must match identifierUris in the app registration and webApplicationInfo.resource in the Teams manifest.')
+param applicationIdUri string = 'api://${botDomain}/botid-${microsoftAppId}'
+
 @description('Azure Bot SKU.')
 @allowed([
   'F0'
@@ -82,7 +85,11 @@ resource oauthConnection 'Microsoft.BotService/botServices/connections@2022-06-1
     parameters: [
       {
         key: 'tenantID'
-        value: microsoftAppTenantId
+        value: 'common'
+      }
+      {
+        key: 'tokenExchangeUrl'
+        value: applicationIdUri
       }
     ]
   }

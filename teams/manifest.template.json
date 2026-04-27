@@ -10,7 +10,7 @@
     "termsOfUseUrl": "https://example.com/terms"
   },
   "name": {
-    "short": "Gateway Agent",
+    "short": "ChatApp Gateway Agent",
     "full": "Gateway Microsoft 365 Agent"
   },
   "description": {
@@ -42,7 +42,7 @@
   },
   "webApplicationInfo": {
     "id": "${{MICROSOFT_APP_ID}}",
-    "resource": "api://${{BOT_DOMAIN}}/${{MICROSOFT_APP_ID}}"
+    "resource": "api://${{BOT_DOMAIN}}/botid-${{MICROSOFT_APP_ID}}"
   },
   "validDomains": ["${{BOT_DOMAIN}}"]
 }

@@ -2,7 +2,7 @@
   "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.22/MicrosoftTeams.schema.json",
   "manifestVersion": "1.22",
   "version": "0.1.0",
-  "id": "66e0ce09-ac8d-4371-81ec-d2e0cb6f6f94",
+  "id": "2145c9c6-9600-4b56-bc75-6a0b9cd619c1",
   "developer": {
     "name": "chatapp-gateway",
     "websiteUrl": "https://example.com",
@@ -10,7 +10,7 @@
     "termsOfUseUrl": "https://example.com/terms"
   },
   "name": {
-    "short": "Gateway Agent",
+    "short": "ChatApp Gateway Agent",
     "full": "Gateway Microsoft 365 Agent"
   },
   "description": {
@@ -25,10 +25,7 @@
   "bots": [
     {
       "botId": "29adcc9d-d519-4587-bfe6-3e324ef3e2d5",
-      "scopes": [
-        "team",
-        "personal"
-      ],
+      "scopes": ["team", "personal"],
       "supportsFiles": false,
       "isNotificationOnly": false
     }
@@ -45,9 +42,7 @@
   },
   "webApplicationInfo": {
     "id": "29adcc9d-d519-4587-bfe6-3e324ef3e2d5",
-    "resource": "api://chatapp-gateway.misclib.com/29adcc9d-d519-4587-bfe6-3e324ef3e2d5"
+    "resource": "api://chatapp-gateway.misclib.com/botid-29adcc9d-d519-4587-bfe6-3e324ef3e2d5"
   },
-  "validDomains": [
-    "chatapp-gateway.misclib.com"
-  ]
+  "validDomains": ["chatapp-gateway.misclib.com"]
 }

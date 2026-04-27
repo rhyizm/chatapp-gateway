@@ -421,7 +421,7 @@ Retrieval API は発話ユーザーの delegated token で呼びます。その�
 例:
 
 ```text
-@Gateway Agent このプロジェクトの最新資料を踏まえて要点をまとめて
+@ChatApp Gateway Agent このプロジェクトの最新資料を踏まえて要点をまとめて
 ```
 
 期待される動作:
@@ -523,7 +523,7 @@ Application
 
 確認すること:
 
-- Bot を `@Gateway Agent` のように mention しているか
+- Bot を `@ChatApp Gateway Agent` のように mention しているか
 - `src/config/teamsChannels.ts` で対象 channel が `triggerOn: "mention"` になっていないか
 - gateway のログに Retrieval API エラーが出ていないか
 

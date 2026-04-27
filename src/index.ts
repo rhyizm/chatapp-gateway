@@ -7,7 +7,7 @@ import { lineRouter } from "./routes/line";
 import { mailRouter } from "./routes/mail";
 import { createSlackRouter } from "./routes/slack";
 import { createTeamsRouter } from "./routes/teams";
-import { createTeamsAgentApp } from "./lib/teams/app";
+import { createTeamsApp } from "./lib/teams/app";
 
 const loadLocalSettingsEnv = () => {
   const settingsPath = path.resolve(process.cwd(), "local.settings.json");
@@ -32,7 +32,7 @@ loadLocalSettingsEnv();
 
 // Slack Bolt App（env var ロード後に初期化。未設定なら null）
 const slackSetup = createSlackApp();
-const teamsSetup = createTeamsAgentApp();
+const teamsSetup = createTeamsApp();
 
 const app = new Hono();
 

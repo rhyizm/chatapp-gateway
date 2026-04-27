@@ -1,14 +1,68 @@
-import type { Activity } from "@microsoft/agents-activity";
 import {
   insertTeamsAttachment,
   upsertTeamsConversationRef,
   upsertTeamsMessage,
 } from "../db/teamsMessages";
 
-type TeamsChannelData = {
+type TeamsAccount = {
+  id?: string;
+  name?: string;
+  role?: string;
+};
+
+type TeamsConversation = {
+  id?: string;
+  tenantId?: string;
+  conversationType?: unknown;
+};
+
+type TeamsAttachment = {
+  name?: string;
+  contentType?: string;
+  contentUrl?: string;
+  thumbnailUrl?: string;
+};
+
+type TeamsEntity = {
+  type?: string;
+  mentioned?: {
+    id?: string;
+    name?: string;
+  };
+};
+
+export type TeamsChannelData = {
   tenant?: { id?: string };
   team?: { id?: string };
   channel?: { id?: string };
+};
+
+export type TeamsConversationReference = {
+  activityId?: string;
+  channelId?: unknown;
+  serviceUrl: string;
+  conversation: TeamsConversation;
+  bot?: TeamsAccount;
+  user?: TeamsAccount;
+  locale?: string;
+};
+
+export type TeamsActivity = {
+  id?: string;
+  type?: string;
+  channelId?: unknown;
+  serviceUrl?: string;
+  timestamp?: string | Date;
+  conversation?: TeamsConversation;
+  from?: TeamsAccount;
+  recipient?: TeamsAccount;
+  text?: string;
+  textFormat?: string;
+  locale?: string;
+  replyToId?: string;
+  channelData?: TeamsChannelData;
+  entities?: TeamsEntity[];
+  attachments?: TeamsAttachment[];
 };
 
 function stripHtml(value: string): string {
@@ -23,30 +77,43 @@ function stripHtml(value: string): string {
     .trim();
 }
 
-export function getTeamsChannelData(activity: Activity): TeamsChannelData {
-  return ((activity as unknown as { channelData?: TeamsChannelData }).channelData ?? {}) as TeamsChannelData;
+export function getTeamsChannelData(activity: TeamsActivity): TeamsChannelData {
+  return activity.channelData ?? {};
 }
 
-export function getTeamsMessageText(activity: Activity): string {
+export function getTeamsMessageText(activity: TeamsActivity): string {
   const text = (activity.text ?? "").trim();
   return activity.textFormat === "xml" || /<[^>]+>/.test(text) ? stripHtml(text) : text;
 }
 
-export function getTeamsRootMessageId(activity: Activity): string {
+export function getTeamsRootMessageId(activity: TeamsActivity): string {
   return activity.replyToId ?? activity.id ?? activity.conversation?.id ?? "";
 }
 
-export function isTeamsBotMentioned(activity: Activity): boolean {
+export function getTeamsConversationReference(activity: TeamsActivity): TeamsConversationReference | null {
+  if (!activity.conversation?.id || !activity.serviceUrl) return null;
+
+  return {
+    activityId: activity.id,
+    channelId: activity.channelId,
+    serviceUrl: activity.serviceUrl,
+    conversation: activity.conversation,
+    bot: activity.recipient,
+    user: activity.from,
+    locale: activity.locale,
+  };
+}
+
+export function isTeamsBotMentioned(activity: TeamsActivity): boolean {
   const recipientId = activity.recipient?.id;
   const recipientName = activity.recipient?.name;
   const entities = activity.entities ?? [];
 
   const hasMentionEntity = entities.some((entity) => {
-    const mention = entity as { type?: string; mentioned?: { id?: string; name?: string } };
     return (
-      mention.type === "mention" &&
-      ((recipientId && mention.mentioned?.id === recipientId) ||
-        (recipientName && mention.mentioned?.name === recipientName))
+      entity.type === "mention" &&
+      ((recipientId && entity.mentioned?.id === recipientId) ||
+        (recipientName && entity.mentioned?.name === recipientName))
     );
   });
 
@@ -59,7 +126,7 @@ export function isTeamsBotMentioned(activity: Activity): boolean {
   );
 }
 
-export function removeTeamsBotMention(activity: Activity): string {
+export function removeTeamsBotMention(activity: TeamsActivity): string {
   const recipientName = activity.recipient?.name;
   let text = activity.text ?? "";
   if (recipientName) {
@@ -69,17 +136,18 @@ export function removeTeamsBotMention(activity: Activity): string {
   return stripHtml(text);
 }
 
-export async function saveTeamsActivity(activity: Activity): Promise<void> {
+export async function saveTeamsActivity(activity: TeamsActivity): Promise<void> {
   if (activity.type !== "message" || !activity.conversation?.id) return;
 
   const channelData = getTeamsChannelData(activity);
   const messageId = activity.id ?? `${activity.conversation.id}_${activity.timestamp ?? Date.now()}`;
   const rootMessageId = getTeamsRootMessageId(activity) || messageId;
   const attachments = activity.attachments ?? [];
+  const createdDateTime = activity.timestamp ? new Date(activity.timestamp).toISOString() : new Date().toISOString();
 
   await upsertTeamsMessage({
     id: messageId,
-    tenantId: channelData.tenant?.id ?? null,
+    tenantId: channelData.tenant?.id ?? activity.conversation.tenantId ?? null,
     teamId: channelData.team?.id ?? null,
     channelId: channelData.channel?.id ?? null,
     conversationId: activity.conversation.id,
@@ -97,7 +165,7 @@ export async function saveTeamsActivity(activity: Activity): Promise<void> {
     channelData,
     entities: activity.entities,
     hasAttachments: attachments.length > 0,
-    createdDateTime: activity.timestamp ? new Date(activity.timestamp).toISOString() : new Date().toISOString(),
+    createdDateTime,
   });
 
   for (const attachment of attachments) {
@@ -113,25 +181,17 @@ export async function saveTeamsActivity(activity: Activity): Promise<void> {
   }
 }
 
-export async function saveTeamsConversationReference(activity: Activity): Promise<void> {
-  if (!activity.conversation?.id || !activity.serviceUrl) return;
+export async function saveTeamsConversationReference(
+  activity: TeamsActivity,
+  reference = getTeamsConversationReference(activity),
+): Promise<void> {
+  if (!activity.conversation?.id || !activity.serviceUrl || !reference) return;
 
   const channelData = getTeamsChannelData(activity);
-  const reference =
-    typeof activity.getConversationReference === "function"
-      ? activity.getConversationReference()
-      : {
-          activityId: activity.id,
-          channelId: activity.channelId,
-          serviceUrl: activity.serviceUrl,
-          conversation: activity.conversation,
-          bot: activity.recipient,
-          user: activity.from,
-        };
 
   await upsertTeamsConversationRef({
     conversationId: activity.conversation.id,
-    tenantId: channelData.tenant?.id ?? null,
+    tenantId: channelData.tenant?.id ?? activity.conversation.tenantId ?? null,
     teamId: channelData.team?.id ?? null,
     channelId: channelData.channel?.id ?? null,
     serviceUrl: activity.serviceUrl,

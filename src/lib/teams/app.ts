@@ -1,14 +1,4 @@
-import {
-  AgentApplication,
-  type AuthConfiguration,
-  CloudAdapter,
-  MemoryStorage,
-  MessageFactory,
-  TurnContext,
-  TurnState,
-  getAuthConfigWithDefaults,
-} from "@microsoft/agents-hosting";
-import { ActivityTypes } from "@microsoft/agents-activity";
+import { App } from "@microsoft/teams.apps";
 import { defaultTeamsChannelConfig, teamsChannelConfigs } from "../../config/teamsChannels";
 import { callTeamsRetrievalAgent } from "../ai/callTeamsRetrievalAgent";
 import { getRecentTeamsChannelMessages, getTeamsThreadMessages, upsertTeamsMessage } from "../db/teamsMessages";
@@ -21,6 +11,8 @@ import {
   removeTeamsBotMention,
   saveTeamsActivity,
   saveTeamsConversationReference,
+  type TeamsActivity,
+  type TeamsConversationReference,
 } from "./activity";
 import {
   retrieveMicrosoft365GroundingData,
@@ -28,43 +20,22 @@ import {
   type RetrievalHit,
 } from "../microsoft365/retrievalClient";
 
-const AUTH_HANDLER_ID = "microsoft365";
-
-function splitEnvList(value: string | undefined, fallback: string[]): string[] {
-  return value
-    ? value
-        .split(",")
-        .map((item) => item.trim())
-        .filter(Boolean)
-    : fallback;
-}
-
-function tokenAudienceStartsWith(token: string, prefix: string): boolean {
-  try {
-    const [, payload] = token.split(".");
-    const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { aud?: string | string[] };
-    const audiences = Array.isArray(decoded.aud) ? decoded.aud : [decoded.aud];
-    return audiences.some((aud) => typeof aud === "string" && aud.startsWith(prefix));
-  } catch {
-    return false;
-  }
-}
-
-function getTeamsAuthConfig() {
-  const clientId = process.env.MicrosoftAppId ?? process.env.TEAMS_BOT_ID ?? process.env.AZURE_CLIENT_ID;
-  const clientSecret =
-    process.env.MicrosoftAppPassword ?? process.env.TEAMS_BOT_PASSWORD ?? process.env.AZURE_CLIENT_SECRET;
-  const tenantId =
-    process.env.MicrosoftAppTenantId ?? process.env.TEAMS_BOT_TENANT_ID ?? process.env.AZURE_TENANT_ID;
+function getTeamsCredentials() {
+  const clientId = process.env.MicrosoftAppId ?? process.env.TEAMS_BOT_ID ?? process.env.CLIENT_ID;
+  const clientSecret = process.env.MicrosoftAppPassword ?? process.env.TEAMS_BOT_PASSWORD ?? process.env.CLIENT_SECRET;
+  const tenantId = process.env.MicrosoftAppTenantId ?? process.env.TEAMS_BOT_TENANT_ID ?? process.env.TENANT_ID;
 
   if (!clientId || !clientSecret || !tenantId) return null;
 
-  return getAuthConfigWithDefaults({
-    clientId,
-    clientSecret,
-    tenantId,
-    authority: process.env.authorityEndpoint ?? "https://login.microsoftonline.com",
-  });
+  return { clientId, clientSecret, tenantId };
+}
+
+function getApplicationIdUri(clientId: string): string | undefined {
+  if (process.env.TEAMS_APPLICATION_ID_URI) return process.env.TEAMS_APPLICATION_ID_URI;
+  if (process.env.APPLICATION_ID_URI) return process.env.APPLICATION_ID_URI;
+
+  const botDomain = process.env.BOT_DOMAIN ?? process.env.TEAMS_BOT_DOMAIN;
+  return botDomain ? `api://${botDomain}/${clientId}` : undefined;
 }
 
 function getRetrievalDataSources(channelId?: string | null): RetrievalDataSource[] {
@@ -73,52 +44,58 @@ function getRetrievalDataSources(channelId?: string | null): RetrievalDataSource
   return configured;
 }
 
-function shouldRespond(context: TurnContext): boolean {
-  const activity = context.activity;
+function shouldRespond(activity: TeamsActivity): boolean {
   const channelId = getTeamsChannelData(activity).channel?.id;
   const config = channelId ? teamsChannelConfigs[channelId] : undefined;
   const triggerOn = config?.triggerOn ?? defaultTeamsChannelConfig.triggerOn ?? "mention";
   return triggerOn === "all" || isTeamsBotMentioned(activity);
 }
 
-async function getGraphDelegatedToken(app: AgentApplication<TurnState>, context: TurnContext): Promise<string | undefined> {
-  const current = await app.authorization.getToken(context, AUTH_HANDLER_ID);
-  if (!current.token) return undefined;
+async function getGraphDelegatedToken(context: {
+  userToken?: string;
+  signin: (options?: {
+    connectionName?: string;
+    oauthCardText?: string;
+    signInButtonText?: string;
+  }) => Promise<string | undefined>;
+}): Promise<string | undefined> {
+  if (context.userToken) return context.userToken;
 
-  if (!tokenAudienceStartsWith(current.token, "api://")) {
-    return current.token;
-  }
-
-  const scopes = splitEnvList(process.env.TEAMS_GRAPH_OBO_SCOPES, ["https://graph.microsoft.com/.default"]);
-  const oboConnection = process.env.TEAMS_GRAPH_OBO_CONNECTION_NAME;
-
-  const exchanged = await app.authorization.exchangeToken(context, AUTH_HANDLER_ID, {
-    ...(oboConnection ? { connection: oboConnection } : {}),
-    scopes,
+  return context.signin({
+    connectionName: process.env.TEAMS_OAUTH_CONNECTION_NAME ?? "Microsoft365",
+    oauthCardText: "Microsoft 365 データを参照して回答するため、サインインしてください。",
+    signInButtonText: "Microsoft 365 にサインイン",
   });
-
-  return exchanged.token;
 }
 
-async function handleTeamsMessage(app: AgentApplication<TurnState>, context: TurnContext): Promise<void> {
-  await saveTeamsActivity(context.activity);
-  await saveTeamsConversationReference(context.activity);
+async function handleTeamsMessage(context: {
+  activity: TeamsActivity;
+  ref?: TeamsConversationReference;
+  userToken?: string;
+  signin: (options?: {
+    connectionName?: string;
+    oauthCardText?: string;
+    signInButtonText?: string;
+  }) => Promise<string | undefined>;
+  send: (activity: string | { type: "message"; text: string }) => Promise<{ id?: string }>;
+}): Promise<void> {
+  const activity = context.activity;
 
-  if (!shouldRespond(context)) return;
+  await saveTeamsActivity(activity);
+  await saveTeamsConversationReference(activity, context.ref);
 
-  const userMessage = removeTeamsBotMention(context.activity) || getTeamsMessageText(context.activity);
+  if (!shouldRespond(activity)) return;
+
+  const userMessage = removeTeamsBotMention(activity) || getTeamsMessageText(activity);
   if (!userMessage) return;
 
-  const channelData = getTeamsChannelData(context.activity);
-  const conversationId = context.activity.conversation?.id ?? "";
+  const channelData = getTeamsChannelData(activity);
+  const conversationId = activity.conversation?.id ?? "";
   const channelId = channelData.channel?.id ?? null;
-  const rootMessageId = getTeamsRootMessageId(context.activity);
+  const rootMessageId = getTeamsRootMessageId(activity);
 
-  const graphToken = await getGraphDelegatedToken(app, context);
+  const graphToken = await getGraphDelegatedToken(context);
   if (!graphToken) {
-    await context.sendActivity(
-      "Microsoft 365 データを参照するには認可が必要です。Teams のサインインカードから認可してから、もう一度依頼してください。",
-    );
     return;
   }
 
@@ -154,81 +131,73 @@ async function handleTeamsMessage(app: AgentApplication<TurnState>, context: Tur
     userMessage,
   });
 
-  const response = await context.sendActivity(MessageFactory.text(reply));
-  if (response?.id && context.activity.conversation?.id) {
+  const response = await context.send(reply);
+  if (response?.id && activity.conversation?.id) {
     await upsertTeamsMessage({
       id: response.id,
-      tenantId: channelData.tenant?.id ?? null,
+      tenantId: channelData.tenant?.id ?? activity.conversation.tenantId ?? null,
       teamId: channelData.team?.id ?? null,
       channelId,
-      conversationId: context.activity.conversation.id,
+      conversationId: activity.conversation.id,
       messageId: response.id,
       rootMessageId,
-      replyToId: context.activity.id ?? null,
-      fromUserId: context.activity.recipient?.id ?? null,
-      fromName: context.activity.recipient?.name ?? null,
-      recipientId: context.activity.from?.id ?? null,
-      recipientName: context.activity.from?.name ?? null,
+      replyToId: activity.id ?? null,
+      fromUserId: activity.recipient?.id ?? null,
+      fromName: activity.recipient?.name ?? null,
+      recipientId: activity.from?.id ?? null,
+      recipientName: activity.from?.name ?? null,
       text: reply,
-      serviceUrl: context.activity.serviceUrl ?? null,
+      serviceUrl: activity.serviceUrl ?? null,
       hasAttachments: false,
       createdDateTime: new Date().toISOString(),
     });
   }
 }
 
-export function createTeamsAgentApp(): {
-  app: AgentApplication<TurnState>;
-  adapter: CloudAdapter;
-  authConfig: AuthConfiguration;
-} | null {
-  const authConfig = getTeamsAuthConfig();
-  if (!authConfig) {
+export type TeamsAppSetup = {
+  app: App;
+  ready: Promise<void>;
+};
+
+export function createTeamsApp(): TeamsAppSetup | null {
+  const credentials = getTeamsCredentials();
+  if (!credentials) {
     console.warn("[Teams] Bot credentials are not set. Teams integration is disabled.");
     return null;
   }
 
-  const adapter = new CloudAdapter(authConfig);
-  const app = new AgentApplication<TurnState>({
-    adapter,
-    storage: new MemoryStorage(),
-    startTypingTimer: true,
-    longRunningMessages: true,
-    removeRecipientMention: false,
-    authorization: {
-      [AUTH_HANDLER_ID]: {
-        name: process.env.TEAMS_OAUTH_CONNECTION_NAME ?? "Microsoft365",
-        title: "Microsoft 365 にサインイン",
-        text: "Microsoft 365 データを参照して回答するため、サインインしてください。",
-        enableSso: true,
+  const app = new App({
+    clientId: credentials.clientId,
+    clientSecret: credentials.clientSecret,
+    tenantId: credentials.tenantId,
+    applicationIdUri: getApplicationIdUri(credentials.clientId),
+    messagingEndpoint: "/api/teams",
+    oauth: {
+      defaultConnectionName: process.env.TEAMS_OAUTH_CONNECTION_NAME ?? "Microsoft365",
+    },
+    activity: {
+      mentions: {
+        stripText: false,
       },
     },
   });
 
-  app.onError(async (context, error) => {
-    logger.error(`[Teams] Agent error: ${error.message}`);
-    if (context.activity.type === ActivityTypes.Message) {
-      await context.sendActivity("エラーが発生しました。しばらくしてから再度お試しください。").catch(() => {});
+  app.event("error", ({ error, activity }) => {
+    logger.error(`[Teams] SDK error message: ${error.message}`);
+    logger.error(`[Teams] SDK error stack: ${error.stack}`);
+    if (activity) {
+      logger.error(`[Teams] SDK error activity: ${JSON.stringify(activity, null, 2)}`);
     }
   });
 
-  app.onSignInSuccess(async (context) => {
-    await context.sendActivity("サインインが完了しました。チャンネルで再度依頼してください。");
+  app.on("message", async (context) => {
+    await handleTeamsMessage(context);
   });
 
-  app.onSignInFailure(async (context) => {
-    await context.sendActivity("サインインに失敗しました。もう一度お試しください。");
+  const ready = app.initialize().catch((err) => {
+    logger.error(`[Teams] SDK initialization failed: ${(err as Error).message}`);
+    throw err;
   });
 
-  app.addRoute(
-    async (context) => context.activity.type === ActivityTypes.Message && shouldRespond(context),
-    async (context) => {
-      await handleTeamsMessage(app, context);
-    },
-    false,
-    undefined,
-    [AUTH_HANDLER_ID],
-  );
-
-  return { app, adapter, authConfig };
+  return { app, ready };
 }

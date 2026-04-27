@@ -1,73 +1,25 @@
-import { Activity } from "@microsoft/agents-activity";
-import { authorizeJWT, type AuthConfiguration } from "@microsoft/agents-hosting";
 import { Hono } from "hono";
-import { createTeamsAgentApp } from "../lib/teams/app";
-import { saveTeamsActivity, saveTeamsConversationReference } from "../lib/teams/activity";
+import type { TeamsAppSetup } from "../lib/teams/app";
 import { logger } from "../lib/logger";
 
-type TeamsAgentSetup = ReturnType<typeof createTeamsAgentApp>;
-
-class HonoAgentResponse {
-  private statusCode = 200;
-  private headers = new Headers();
-  private body: unknown;
-
-  status(code: number): this {
-    this.statusCode = code;
-    return this;
+function toResponse(status: number, body?: unknown): Response {
+  if (body == null) {
+    return new Response("", { status });
   }
 
-  setHeader(name: string, value: string): this {
-    this.headers.set(name, value);
-    return this;
+  if (typeof body === "string" || body instanceof ArrayBuffer) {
+    return new Response(body, { status });
   }
 
-  send(body?: unknown): this {
-    this.body = body;
-    return this;
-  }
-
-  end(): this {
-    return this;
-  }
-
-  toResponse(): Response {
-    if (this.body == null) {
-      return new Response("", { status: this.statusCode, headers: this.headers });
-    }
-
-    if (typeof this.body === "string" || this.body instanceof ArrayBuffer) {
-      return new Response(this.body, { status: this.statusCode, headers: this.headers });
-    }
-
-    if (!this.headers.has("content-type")) {
-      this.headers.set("content-type", "application/json");
-    }
-    return new Response(JSON.stringify(this.body), { status: this.statusCode, headers: this.headers });
-  }
-}
-
-function toAgentRequest(rawRequest: Request, body: Record<string, unknown>) {
-  return {
-    method: rawRequest.method,
-    headers: Object.fromEntries(rawRequest.headers.entries()),
-    body,
-  };
-}
-
-async function authorizeTeamsRequest(
-  req: ReturnType<typeof toAgentRequest>,
-  authConfig: AuthConfiguration,
-): Promise<Response | null> {
-  const res = new HonoAgentResponse();
-  let nextCalled = false;
-  await authorizeJWT(authConfig)(req, res as never, async () => {
-    nextCalled = true;
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "content-type": "application/json",
+    },
   });
-  return nextCalled ? null : res.toResponse();
 }
 
-export function createTeamsRouter(teamsSetup: TeamsAgentSetup) {
+export function createTeamsRouter(teamsSetup: TeamsAppSetup | null) {
   const router = new Hono();
 
   router.post("/", async (c) => {
@@ -76,29 +28,21 @@ export function createTeamsRouter(teamsSetup: TeamsAgentSetup) {
       return c.text("Teams integration not configured", 503);
     }
 
+    logger.log(`[Teams] Incoming auth header present: ${Boolean(c.req.header("authorization"))}`);
+
     const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body) {
       return c.text("Invalid JSON", 400);
     }
 
-    const req = toAgentRequest(c.req.raw, body);
-    const authFailure = await authorizeTeamsRequest(req, teamsSetup.authConfig);
-    if (authFailure) return authFailure;
+    await teamsSetup.ready;
 
-    try {
-      const activity = Activity.fromObject(body);
-      await saveTeamsActivity(activity);
-      await saveTeamsConversationReference(activity);
-    } catch (err) {
-      logger.error(`[Teams] Failed to pre-save activity: ${(err as Error).message}`);
-    }
-
-    const res = new HonoAgentResponse();
-    await teamsSetup.adapter.process(req, res as never, async (context) => {
-      await teamsSetup.app.run(context);
+    const result = await teamsSetup.app.server.handleRequest({
+      body,
+      headers: Object.fromEntries(c.req.raw.headers.entries()),
     });
 
-    return res.toResponse();
+    return toResponse(result.status, result.body);
   });
 
   return router;
