@@ -31,8 +31,8 @@ AI エージェント時代においては、AI は単発のチャットボッ�
   LINE Webhook を受信し、ユーザー単位で AI 応答を返す
 - `POST /api/slack`
   Slack Events API を受信し、チャンネル設定に応じて通常AIまたは Codex 連携を行う
-- `POST /api/mail`
-  Microsoft Graph 通知を受け、メール本文・添付・会話単位情報を保存する
+- `POST /api/outlook`
+  Microsoft Graph 通知を受け、Outlook メール本文・添付・会話単位情報を保存する
 
 ### 2.2 会話文脈を保持した AI 応答
 

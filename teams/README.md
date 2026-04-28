@@ -249,18 +249,7 @@ TEAMS_RETRIEVAL_MAX_RESULTS=10
 TEAMS_AGENT_MODEL=gpt-5-mini
 ```
 
-この実装は fallback として次も参照します。
-
-```text
-TEAMS_BOT_ID
-TEAMS_BOT_PASSWORD
-TEAMS_BOT_TENANT_ID
-AZURE_CLIENT_ID
-AZURE_CLIENT_SECRET
-AZURE_TENANT_ID
-```
-
-ただし混乱を避けるため、Teams Bot 用には `MicrosoftAppId`, `MicrosoftAppPassword`, `MicrosoftAppTenantId` を明示することを推奨します。
+命名は Bot Framework 慣例に揃えています。`MicrosoftAppPassword` は Entra app registration の **client secret value** が入ります（歴史的経緯で「Password」と呼ばれていますが、実体は client secret）。Microsoft Graph 用 (`src/lib/graphClient.ts`) も同じ env を共有します。
 
 ## 11. Teams app manifest を用意する
 

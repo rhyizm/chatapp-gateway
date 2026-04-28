@@ -1,4 +1,4 @@
-import { sqliteTable, text, primaryKey, integer, index } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, primaryKey, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 
 export const tenants = sqliteTable("tenants", {
@@ -61,8 +61,8 @@ export const userChatRollups = sqliteTable(
   }),
 );
 
-export const mailMessages = sqliteTable(
-  "mail_messages",
+export const outlookMessages = sqliteTable(
+  "outlook_messages",
   {
     id: text("id").primaryKey(),
     subject: text("subject").notNull(),
@@ -83,13 +83,13 @@ export const mailMessages = sqliteTable(
     createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
   (table) => ({
-    conversationIdIdx: index("mail_messages_conversation_id_idx").on(table.conversationId),
+    conversationIdIdx: index("outlook_messages_conversation_id_idx").on(table.conversationId),
   }),
 );
 
-export const mailAttachments = sqliteTable("mail_attachments", {
+export const outlookAttachments = sqliteTable("outlook_attachments", {
   id: text("id").primaryKey(),
-  messageId: text("message_id").notNull().references(() => mailMessages.id),
+  messageId: text("message_id").notNull().references(() => outlookMessages.id),
   name: text("name").notNull(),
   contentType: text("content_type").notNull(),
   size: integer("size").notNull(),
@@ -97,6 +97,26 @@ export const mailAttachments = sqliteTable("mail_attachments", {
   filePath: text("file_path"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
+
+export const outlookSubscriptions = sqliteTable(
+  "outlook_subscriptions",
+  {
+    subscriptionId: text("subscription_id").primaryKey(),
+    userId: text("user_id").notNull(),
+    resource: text("resource").notNull(),
+    clientState: text("client_state").notNull(),
+    expirationDateTime: text("expiration_date_time").notNull(),
+    notificationUrl: text("notification_url").notNull(),
+    status: text("status", { enum: ["active", "expired", "failed"] }).notNull().default("active"),
+    lastRenewedAt: text("last_renewed_at"),
+    lastError: text("last_error"),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => ({
+    userResourceUniq: uniqueIndex("outlook_subs_user_resource_uniq").on(table.userId, table.resource),
+    expirationIdx: index("outlook_subs_exp_idx").on(table.expirationDateTime),
+  }),
+);
 
 export const slackMessages = sqliteTable(
   "slack_messages",

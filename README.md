@@ -7,7 +7,7 @@ LINE / Slack / Mail の Webhook を受け取り、AI エージェントに処理
 | パス | 説明 |
 |---|---|
 | `POST /api/line` | LINE Webhook |
-| `POST /api/mail` | Microsoft Graph メール通知 |
+| `POST /api/outlook` | Microsoft Graph メール通知 |
 | `POST /api/slack` | Slack Events API |
 | `POST /api/teams` | Microsoft Teams / Azure Bot message endpoint |
 
@@ -145,6 +145,276 @@ SQLite / libsql の中身を見る方法は構成次第ですが、まずアプ�
 - `MicrosoftAppId` / `MicrosoftAppPassword` / `MicrosoftAppTenantId` が `local.settings.json` に入っていない
 
 `infra/azure` の一括デプロイ手順は [infra/azure/README.md](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/README.md)、Teams manifest と詳細セットアップは [teams/README.md](/Users/rhyizm/Repos/chatapp-gateway/teams/README.md) にあります。
+
+---
+
+## Outlook メールの受信手順
+
+このリポジトリで Outlook（Microsoft 365 メールボックス）の新着メールを受ける endpoint は `POST /api/outlook` です。Microsoft Graph の **Change Notification (webhook)** を受けて、本体と添付ファイルを取得し DB / ローカル FS に保存します。
+
+監視対象ユーザーは DB の `outlook_subscriptions` テーブルで管理し、登録・更新・削除は管理 API (`/api/admin/outlook/subscriptions`) 経由で行います。
+
+### クイックスタート（初回セットアップ）
+
+```bash
+# 1. DB マイグレーション（outlook_messages / outlook_attachments / outlook_subscriptions を作成）
+npm run drizzle:migrate
+
+# 2. local.settings.json の Values に Azure 認証情報 + Outlook 用 env を追加
+#    (詳細は「必要な環境変数」を参照)
+
+# 3. サーバ起動（Graph からの validation コールバックを受けるため、サブスク登録より先に起動する）
+npm run dev:7071
+
+# 4. 初回サブスクリプションを管理 API 経由で登録
+curl -X POST https://<公開ドメイン>/api/admin/outlook/subscriptions \
+  -H "X-API-Key: $CHATAPP_GATEWAY_APIKEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "userId": "alice@contoso.com", "folder": "inbox" }'
+
+# 5. 失効を防ぐため、外部スケジューラから 6h ごとに /renew を叩く設定を入れる
+#    (詳細は「サブスクリプション延長（cron 用）」を参照)
+```
+
+Azure 側のアプリ登録と Graph API 許可がまだなら、先に「Azure 側の Graph API 許可手順」を済ませてから 1〜5 を実行してください。
+
+### 処理フロー
+
+```
+Outlook メールボックスに新着
+        │
+        ▼
+Microsoft Graph が POST /api/outlook に通知
+        │
+        ▼
+[1] validationToken があれば即返却（サブスク作成時の検証）
+[2] 通知ごとに subscriptionId で outlook_subscriptions を引き当て
+    ├─ 台帳に存在しない                     → 無視（ログのみ）
+    └─ 台帳の clientState と通知が不一致 → 無視（ログのみ）
+[3] 台帳から userId を取得し、resourceData.id（メッセージ ID）と組み合わせる
+        │
+        ▼
+[4] Graph から本体と添付を並列取得
+    ├─ GET /users/{userId}/messages/{id}?$select=...
+    └─ GET /users/{userId}/messages/{id}/attachments
+            └─ size >= 4MB のものは GET /attachments/{id}/$value をストリーム取得
+        │
+        ▼
+[5] outlook_messages にメタ + 本文を upsert
+[6] 添付ファイルごとに:
+    ├─ attachments/{conversationId}/{name} にファイル保存
+    │   ├─ <4MB: インラインの base64 をデコードして writeFile
+    │   └─ ≧4MB: $value を pipeline でストリーム保存
+    └─ outlook_attachments にメタ登録（保存失敗時は file_path = null）
+        │
+        ▼
+[7] 通知元には 202 を返す（個別の例外はログのみ・通知再送を避ける）
+```
+
+実装箇所:
+
+- ルータ: [src/routes/outlook.ts](/Users/rhyizm/Repos/chatapp-gateway/src/routes/outlook.ts)
+- 管理ルータ: [src/routes/admin/outlook.ts](/Users/rhyizm/Repos/chatapp-gateway/src/routes/admin/outlook.ts)
+- Graph クライアント: [src/lib/graphClient.ts](/Users/rhyizm/Repos/chatapp-gateway/src/lib/graphClient.ts)
+- DB 永続化: [src/lib/db/outlookMessages.ts](/Users/rhyizm/Repos/chatapp-gateway/src/lib/db/outlookMessages.ts) / [src/lib/db/outlookSubscriptions.ts](/Users/rhyizm/Repos/chatapp-gateway/src/lib/db/outlookSubscriptions.ts)
+- スキーマ: `outlook_messages` / `outlook_attachments` / `outlook_subscriptions` ([src/lib/db/schema.ts](/Users/rhyizm/Repos/chatapp-gateway/src/lib/db/schema.ts))
+
+### 必要な環境変数
+
+`local.settings.json` の `Values` に次を追加します。
+
+```json
+{
+  "Values": {
+    "MicrosoftAppTenantId": "<tenant id>",
+    "MicrosoftAppId": "<Entra app client id>",
+    "MicrosoftAppPassword": "<client secret value>",
+    "OUTLOOK_NOTIFICATION_URL": "https://<公開ドメイン>/api/outlook",
+    "CHATAPP_GATEWAY_APIKEY": "<このアプリ自身の管理 API を保護する自前の API キー（Azure とは無関係）>"
+  }
+}
+```
+
+| 変数 | 用途 |
+|---|---|
+| `MicrosoftAppTenantId` / `MicrosoftAppId` / `MicrosoftAppPassword` | Microsoft Graph のアプリ専用トークン取得（Teams Bot と同じ Entra app の値を共有する。命名は Bot Framework 慣例で `MicrosoftAppPassword` が client secret） |
+| `OUTLOOK_NOTIFICATION_URL` | 管理 API 経由でサブスクを作るときの既定 `notificationUrl`。リクエスト body で個別指定すれば上書き可 |
+| `CHATAPP_GATEWAY_APIKEY` | このアプリ自身の管理 API を保護する自前 API キー。`/api/admin/*` 全般の `X-API-Key` ヘッダで照合する。**Azure 由来の secret ではなく、`uuidgen` 等で任意に生成した文字列**。未設定なら管理 API は 503 を返す |
+
+監視対象ユーザーは **DB の `outlook_subscriptions` テーブル**で管理し、env では指定しません（複数ユーザー対応のため）。
+
+### Azure 側の Graph API 許可手順
+
+#### 1. Entra ID（Azure AD）にアプリを登録する
+
+1. Azure Portal を開く
+2. 上部検索で `Microsoft Entra ID` を開く
+3. 左メニュー `アプリの登録` → `新規登録`
+4. 名前を入力し（例: `chatapp-gateway-mail`）`登録`
+5. 表示された `アプリケーション (クライアント) ID` を控える → `MicrosoftAppId`
+6. 同画面の `ディレクトリ (テナント) ID` を控える → `MicrosoftAppTenantId`
+
+#### 2. クライアントシークレットを発行する
+
+1. 左メニュー `証明書とシークレット` を開く
+2. `新しいクライアント シークレット` を押す
+3. 説明と有効期限を入れて `追加`
+4. 表示された `値` を控える → `MicrosoftAppPassword`（**この画面を閉じると再表示できません**）
+
+#### 3. Microsoft Graph の API 許可を付与する
+
+1. 左メニュー `API のアクセス許可` を開く
+2. `アクセス許可の追加` → `Microsoft Graph` → `アプリケーションの許可`（**Delegated ではなく Application**）
+3. 次の権限を追加する
+
+| 権限 | 用途 |
+|---|---|
+| `Mail.Read` | メッセージ本体・添付の取得 |
+| `MailboxSettings.Read` | （任意）メールボックス設定の参照 |
+
+4. `<テナント名> に管理者の同意を与えます` を押す（テナント管理者権限が必要）
+5. すべての権限が `付与済み` になっていることを確認する
+
+> 単一メールボックスのみ監視する運用なら、テナント全体ではなく **Application Access Policy** で対象メールボックスをホワイトリスト化することを強く推奨します（最小権限化）。
+>
+> ```powershell
+> New-ApplicationAccessPolicy -AppId <MicrosoftAppId> `
+>   -PolicyScopeGroupId mail-monitor@contoso.com `
+>   -AccessRight RestrictAccess `
+>   -Description "chatapp-gateway scoped mailbox access"
+> ```
+
+#### 4. サブスクリプションを管理 API 経由で登録する
+
+このリポジトリは **`/api/admin/outlook/subscriptions`** に Graph の subscription をラップした管理 API を持っています。Graph を直接叩く必要はありません。
+
+##### 認証
+
+すべての管理 API は `X-API-Key` ヘッダで `CHATAPP_GATEWAY_APIKEY` を一致確認します。env 未設定だと 503、ヘッダ不一致だと 401 を返します。`CHATAPP_GATEWAY_APIKEY` はこのアプリ自身の鍵で、Azure とは無関係です。`uuidgen` 等で任意に生成して env に入れます。
+
+##### 監視ユーザーを 1 人追加する
+
+```bash
+curl -X POST https://<公開ドメイン>/api/admin/outlook/subscriptions \
+  -H "X-API-Key: $CHATAPP_GATEWAY_APIKEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "userId": "alice@contoso.com",
+    "folder": "inbox"
+  }'
+```
+
+| フィールド | 値 |
+|---|---|
+| `userId` | UPN または GUID。必須 |
+| `folder` | `"inbox"`（既定） / `"all"`（全フォルダ） |
+| `notificationUrl` | 任意。省略時は env `OUTLOOK_NOTIFICATION_URL` を採用 |
+
+サーバ側は `clientState` を行ごとに自動生成（UUID）し、Graph と DB に格納します。レスポンス例:
+
+```json
+{
+  "subscriptionId": "0fc0df91-...",
+  "userId": "alice@contoso.com",
+  "resource": "users/alice@contoso.com/mailFolders('Inbox')/messages",
+  "expirationDateTime": "2026-04-30T18:00:00.000Z"
+}
+```
+
+##### 一覧 / 削除 / 再作成
+
+```bash
+# 一覧（filter: ?userId=, ?status=active|expired|failed）
+curl -H "X-API-Key: $CHATAPP_GATEWAY_APIKEY" \
+  https://<公開ドメイン>/api/admin/outlook/subscriptions
+
+# 削除（Graph DELETE + 台帳削除を一括）
+curl -X DELETE -H "X-API-Key: $CHATAPP_GATEWAY_APIKEY" \
+  https://<公開ドメイン>/api/admin/outlook/subscriptions/<subscriptionId>
+
+# 失効した行を作り直す（同じ userId / resource / notificationUrl で再 POST）
+curl -X POST -H "X-API-Key: $CHATAPP_GATEWAY_APIKEY" \
+  https://<公開ドメイン>/api/admin/outlook/subscriptions/<oldSubscriptionId>/recreate
+```
+
+##### サブスクリプション延長（cron 用）
+
+`messages` リソースのサブスクは **最大 4230 分（約 70 時間）**で失効するため、定期的に延長する必要があります。`/renew` エンドポイントが「失効まで window 時間以内のものを Graph に PATCH + 台帳更新」を一括で行います。
+
+```bash
+# 失効まで <24h のものを延長（既定）
+curl -X POST -H "X-API-Key: $CHATAPP_GATEWAY_APIKEY" \
+  "https://<公開ドメイン>/api/admin/outlook/subscriptions/renew"
+
+# window 時間を変えたい場合（1〜48 の範囲）
+curl -X POST -H "X-API-Key: $CHATAPP_GATEWAY_APIKEY" \
+  "https://<公開ドメイン>/api/admin/outlook/subscriptions/renew?windowHours=12"
+```
+
+戻り値は `{ examined, succeeded, failed, results: [...] }`。失敗したサブスクは `status` が `expired`（404/410）または `failed`（その他）に書き換わり、`/recreate` で復旧できます。
+
+**外部スケジューラから 6 時間ごとに叩く運用**を推奨します。例:
+
+**GitHub Actions** (`.github/workflows/outlook-renew.yml`):
+
+```yaml
+name: outlook-renew
+on:
+  schedule:
+    - cron: "0 */6 * * *"  # 6 時間ごと
+  workflow_dispatch:
+jobs:
+  renew:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -fsS -X POST \
+            -H "X-API-Key: ${{ secrets.CHATAPP_GATEWAY_APIKEY }}" \
+            "${{ secrets.OUTLOOK_BASE_URL }}/api/admin/outlook/subscriptions/renew"
+```
+
+**Azure Functions Timer trigger** (`function.json`): 同じ Function App 内に置けば、`CHATAPP_GATEWAY_APIKEY` を共有でき、内部 URL で叩けます。
+
+```json
+{
+  "bindings": [
+    { "name": "timer", "type": "timerTrigger", "direction": "in", "schedule": "0 0 */6 * * *" }
+  ]
+}
+```
+
+**cron (Linux サーバ常駐運用)**:
+
+```cron
+0 */6 * * * curl -fsS -X POST -H "X-API-Key: ${CHATAPP_GATEWAY_APIKEY}" \
+  https://<公開ドメイン>/api/admin/outlook/subscriptions/renew >/dev/null
+```
+
+ポイント:
+
+- `notificationUrl` は管理 API 経由で固定されるため、`OUTLOOK_NOTIFICATION_URL` を変えるだけでは既存サブスクは動きません。**env を変えたら一旦 DELETE → 再 POST するか、`/recreate` を叩く**必要があります
+- 作成時に Graph が `validationToken` 付きで `notificationUrl` を叩いてくるので、サーバーが起動している状態で実行する（[outlook.ts](/Users/rhyizm/Repos/chatapp-gateway/src/routes/outlook.ts) の冒頭で対応済み）
+
+### サブスクリプションの状態を直接確認する
+
+管理 API 経由でうまく行かないときに DB を直接見る:
+
+```bash
+sqlite3 data/app.db "SELECT subscription_id, user_id, status, expiration_date_time, last_error FROM outlook_subscriptions;"
+```
+
+`status` が `failed` / `expired` の行は `/recreate` で作り直せます。`last_error` に直近の失敗メッセージが残ります。
+
+### よくある詰まりどころ
+
+- `API のアクセス許可` で `Delegated` を選んでしまっている（client credentials flow には `Application` が必要）
+- 管理者の同意 (`Grant admin consent`) を押し忘れている
+- `notificationUrl` がローカルアドレスのまま（公開 HTTPS が必要 → ngrok / Azure Functions 等）
+- `CHATAPP_GATEWAY_APIKEY` 未設定で管理 API が 503 を返す
+- 通知が届いているのに保存されない → `outlook_subscriptions` に該当 `subscriptionId` が無い（DB を直接確認）か、`clientState` がずれている（[outlook.ts](/Users/rhyizm/Repos/chatapp-gateway/src/routes/outlook.ts) のログを確認）
+- `expirationDateTime` を過ぎてサブスクが失効 → 更新ジョブが動いているか確認、必要なら `/recreate`
+- `userId` をメールアドレスのエイリアスで登録した（UPN または GUID を指定）
+- 複数インスタンスで同時に `/renew` を叩くと PATCH が二重発行される → スケジューラは 1 系統に統一する
 
 ---
 

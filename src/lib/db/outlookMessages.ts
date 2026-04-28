@@ -1,12 +1,12 @@
 import getDb from "./client";
-import { mailMessages, mailAttachments } from "./schema";
+import { outlookMessages, outlookAttachments } from "./schema";
 import type { MailMessage, Attachment as GraphAttachment } from "../graphClient";
 import type { Attachment } from "../../types/attachment";
 
-export async function upsertMailMessage(message: MailMessage): Promise<void> {
+export async function upsertOutlookMessage(message: MailMessage): Promise<void> {
   const db = await getDb();
   await db
-    .insert(mailMessages)
+    .insert(outlookMessages)
     .values({
       id: message.id,
       subject: message.subject,
@@ -28,14 +28,14 @@ export async function upsertMailMessage(message: MailMessage): Promise<void> {
     .onConflictDoNothing();
 }
 
-export async function insertMailAttachment(
+export async function insertOutlookAttachment(
   attachment: GraphAttachment,
   messageId: string,
   filePath: string | null,
 ): Promise<Attachment> {
   const db = await getDb();
   await db
-    .insert(mailAttachments)
+    .insert(outlookAttachments)
     .values({
       id: attachment.id,
       messageId,
@@ -49,7 +49,7 @@ export async function insertMailAttachment(
 
   return {
     id: attachment.id,
-    sourceType: "mail",
+    sourceType: "outlook",
     sourceId: messageId,
     name: attachment.name,
     contentType: attachment.contentType,

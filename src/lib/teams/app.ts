@@ -21,9 +21,9 @@ import {
 } from "../microsoft365/retrievalClient";
 
 function getTeamsCredentials() {
-  const clientId = process.env.MicrosoftAppId ?? process.env.TEAMS_BOT_ID ?? process.env.CLIENT_ID;
-  const clientSecret = process.env.MicrosoftAppPassword ?? process.env.TEAMS_BOT_PASSWORD ?? process.env.CLIENT_SECRET;
-  const tenantId = process.env.MicrosoftAppTenantId ?? process.env.TEAMS_BOT_TENANT_ID ?? process.env.TENANT_ID;
+  const clientId = process.env.MicrosoftAppId;
+  const clientSecret = process.env.MicrosoftAppPassword;
+  const tenantId = process.env.MicrosoftAppTenantId;
 
   if (!clientId || !clientSecret || !tenantId) return null;
 

@@ -4,6 +4,9 @@
  * - メール内容・添付ファイルの取得
  */
 
+import { Readable } from "node:stream";
+import type { ReadableStream as NodeWebReadableStream } from "node:stream/web";
+
 interface TokenCache {
   accessToken: string;
   expiresAt: number; // Unix timestamp (ms)
@@ -19,14 +22,24 @@ async function getAccessToken(): Promise<string> {
     return tokenCache.accessToken;
   }
 
+  const tenantId = process.env.MicrosoftAppTenantId;
+  const clientId = process.env.MicrosoftAppId;
+  const clientSecret = process.env.MicrosoftAppPassword;
+
+  if (!tenantId || !clientId || !clientSecret) {
+    throw new Error(
+      "Microsoft Graph credentials are not set. Required: MicrosoftAppTenantId, MicrosoftAppId, MicrosoftAppPassword.",
+    );
+  }
+
   const res = await fetch(
-    `https://login.microsoftonline.com/${process.env.AZURE_TENANT_ID}/oauth2/v2.0/token`,
+    `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`,
     {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
-        client_id: process.env.AZURE_CLIENT_ID!,
-        client_secret: process.env.AZURE_CLIENT_SECRET!,
+        client_id: clientId,
+        client_secret: clientSecret,
         scope: "https://graph.microsoft.com/.default",
         grant_type: "client_credentials",
       }),
@@ -86,7 +99,10 @@ export interface Attachment {
   contentType: string;
   size: number;
   isInline: boolean;
-  contentBytes: string; // Base64エンコード済み
+  // 4MB 未満の fileAttachment では Graph がインラインで base64 を返す。
+  // 4MB 以上 / itemAttachment / referenceAttachment では null。
+  // 大型は openAttachmentStream() でストリーム取得する。
+  contentBytes: string | null;
 }
 
 // -----------------------------------------------------------
@@ -131,11 +147,10 @@ export async function fetchMailMessage(
 }
 
 // -----------------------------------------------------------
-// 添付ファイル取得（hasAttachments が true の場合のみ呼び出す）
-// 4MB以上のファイルは contentBytes が返らないため、ダウンロードURLで別途取得
+// 添付ファイル取得
+// - メタデータ + 4MB 未満のインライン contentBytes をまとめて返す
+// - 4MB 以上はメタデータのみ返し、本体は openAttachmentStream() でストリーム取得
 // -----------------------------------------------------------
-
-const LARGE_ATTACHMENT_THRESHOLD = 4 * 1024 * 1024; // 4MB
 
 export async function fetchAttachments(
   userId: string,
@@ -155,41 +170,140 @@ export async function fetchAttachments(
   }
 
   const data = await res.json();
-  const attachments = data.value as Attachment[];
-
-  // 4MB以上の添付ファイルは contentBytes が null のため、ダウンロードURLで取得
-  for (const attachment of attachments) {
-    if (attachment.size >= LARGE_ATTACHMENT_THRESHOLD || !attachment.contentBytes) {
-      attachment.contentBytes = await fetchLargeAttachmentBytes(
-        userId,
-        messageId,
-        attachment.id,
-        token
-      );
-    }
-  }
-
-  return attachments;
+  return data.value as Attachment[];
 }
 
-async function fetchLargeAttachmentBytes(
+// -----------------------------------------------------------
+// 添付ファイル本体のストリーム取得
+// 戻り値の Readable はそのまま fs.createWriteStream や
+// Azure Blob の BlockBlobClient.uploadStream に流せる
+// -----------------------------------------------------------
+
+export async function openAttachmentStream(
   userId: string,
   messageId: string,
   attachmentId: string,
-  token: string
-): Promise<string> {
-  // ダウンロードセッションを作成
-  const sessionRes = await fetch(
+): Promise<Readable> {
+  const token = await getAccessToken();
+
+  const res = await fetch(
     `https://graph.microsoft.com/v1.0/users/${userId}/messages/${encodeURIComponent(messageId)}/attachments/${attachmentId}/$value`,
     {
       headers: { Authorization: `Bearer ${token}` },
     }
   );
 
-  if (!sessionRes.ok) {
-    throw new Error(`Failed to fetch large attachment: ${await sessionRes.text()}`);
+  if (!res.ok) {
+    throw new Error(`Failed to open attachment stream: ${await res.text()}`);
+  }
+  if (!res.body) {
+    throw new Error("Attachment response has no body");
   }
 
-  const buffer = await sessionRes.arrayBuffer();
-  return Buffer.from(buffer).toString("base64");
+  return Readable.fromWeb(res.body as unknown as NodeWebReadableStream);
+}
+
+// -----------------------------------------------------------
+// Subscription (Change Notification) 管理
+// -----------------------------------------------------------
+
+// Microsoft Graph の messages リソースは最大 4230 分（70.5 時間）まで延長可。
+// 上限ギリギリは避けて 70 時間 (4200 分) を採用する。
+export const SUBSCRIPTION_MAX_LIFETIME_MINUTES = 4200;
+
+export interface CreateSubscriptionRequest {
+  resource: string;             // "users/{id}/mailFolders('Inbox')/messages" 等
+  notificationUrl: string;
+  clientState: string;
+  changeType?: string;          // 既定 "created"
+  lifetimeMinutes?: number;     // 既定 SUBSCRIPTION_MAX_LIFETIME_MINUTES
+}
+
+export interface SubscriptionInfo {
+  subscriptionId: string;
+  expirationDateTime: string;
+}
+
+function expirationFromMinutes(minutes: number): string {
+  return new Date(Date.now() + minutes * 60 * 1000).toISOString();
+}
+
+export async function createGraphSubscription(
+  req: CreateSubscriptionRequest,
+): Promise<SubscriptionInfo> {
+  const token = await getAccessToken();
+  const expirationDateTime = expirationFromMinutes(
+    req.lifetimeMinutes ?? SUBSCRIPTION_MAX_LIFETIME_MINUTES,
+  );
+
+  const res = await fetch("https://graph.microsoft.com/v1.0/subscriptions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      changeType: req.changeType ?? "created",
+      notificationUrl: req.notificationUrl,
+      resource: req.resource,
+      expirationDateTime,
+      clientState: req.clientState,
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Failed to create subscription: ${res.status} ${await res.text()}`);
+  }
+
+  const data = (await res.json()) as { id: string; expirationDateTime: string };
+  return { subscriptionId: data.id, expirationDateTime: data.expirationDateTime };
+}
+
+export async function renewGraphSubscription(
+  subscriptionId: string,
+  lifetimeMinutes: number = SUBSCRIPTION_MAX_LIFETIME_MINUTES,
+): Promise<SubscriptionInfo> {
+  const token = await getAccessToken();
+  const expirationDateTime = expirationFromMinutes(lifetimeMinutes);
+
+  const res = await fetch(
+    `https://graph.microsoft.com/v1.0/subscriptions/${encodeURIComponent(subscriptionId)}`,
+    {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ expirationDateTime }),
+    },
+  );
+
+  if (!res.ok) {
+    const status = res.status;
+    const body = await res.text();
+    const err = new Error(`Failed to renew subscription: ${status} ${body}`) as Error & {
+      status?: number;
+    };
+    err.status = status;
+    throw err;
+  }
+
+  const data = (await res.json()) as { id: string; expirationDateTime: string };
+  return { subscriptionId: data.id, expirationDateTime: data.expirationDateTime };
+}
+
+export async function deleteGraphSubscription(subscriptionId: string): Promise<void> {
+  const token = await getAccessToken();
+  const res = await fetch(
+    `https://graph.microsoft.com/v1.0/subscriptions/${encodeURIComponent(subscriptionId)}`,
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
+
+  // 既に消えている (404) は冪等として許容
+  if (!res.ok && res.status !== 404) {
+    throw new Error(`Failed to delete subscription: ${res.status} ${await res.text()}`);
+  }
 }

@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { createSlackApp } from "./lib/slack/app";
 import { lineRouter } from "./routes/line";
-import { mailRouter } from "./routes/mail";
+import { outlookRouter } from "./routes/outlook";
+import { adminOutlookRouter } from "./routes/admin/outlook";
 import { createSlackRouter } from "./routes/slack";
 import { createTeamsRouter } from "./routes/teams";
 import { createTeamsApp } from "./lib/teams/app";
@@ -37,7 +38,8 @@ const teamsSetup = createTeamsApp();
 const app = new Hono();
 
 app.route("/api/line", lineRouter);
-app.route("/api/mail", mailRouter);
+app.route("/api/outlook", outlookRouter);
+app.route("/api/admin/outlook/subscriptions", adminOutlookRouter);
 app.route("/api/slack", createSlackRouter(slackSetup));
 app.route("/api/teams", createTeamsRouter(teamsSetup));
 
