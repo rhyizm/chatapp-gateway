@@ -8,7 +8,7 @@ ENV_FILE="$SCRIPT_DIR/.env.local"
 usage() {
   cat <<'EOF'
 Usage:
-  infra/azure/deploy.sh [--env path/to/.env]
+  teams/azure/deploy.sh [--env path/to/.env]
 
 Creates/updates:
   1. Microsoft Entra app registration
@@ -16,7 +16,7 @@ Creates/updates:
   3. Azure Bot, Teams channel, OAuth connection
   4. teams/generated/manifest.json
 
-Required env values are documented in infra/azure/.env.example.
+Required env values are documented in teams/azure/.env.example.
 EOF
 }
 
@@ -40,7 +40,7 @@ done
 
 if [[ ! -f "$ENV_FILE" ]]; then
   echo "Env file not found: $ENV_FILE" >&2
-  echo "Create one from infra/azure/.env.example first." >&2
+  echo "Create one from teams/azure/.env.example first." >&2
   exit 1
 fi
 

@@ -144,7 +144,7 @@ SQLite / libsql の中身を見る方法は構成次第ですが、まずアプ�
 - RSC 権限同意が済んでいない
 - `MicrosoftAppId` / `MicrosoftAppPassword` / `MicrosoftAppTenantId` が `local.settings.json` に入っていない
 
-`infra/azure` の一括デプロイ手順は [infra/azure/README.md](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/README.md)、Teams manifest と詳細セットアップは [teams/README.md](/Users/rhyizm/Repos/chatapp-gateway/teams/README.md) にあります。
+`teams/azure` の一括デプロイ手順は [teams/azure/README.md](/Users/rhyizm/Repos/chatapp-gateway/teams/azure/README.md)、Teams manifest と詳細セットアップは [teams/README.md](/Users/rhyizm/Repos/chatapp-gateway/teams/README.md) にあります。
 
 ---
 

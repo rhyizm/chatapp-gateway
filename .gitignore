@@ -53,3 +53,9 @@ __azurite_db*__.json
 
 # data files
 attachments/
+
+# macOS
+.DS_Store
+
+# Teams app generated package (re-created by teams/azure/deploy.sh)
+teams/generated/

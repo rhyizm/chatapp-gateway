@@ -6,11 +6,11 @@
 
 ## Quick Start
 
-通常のセットアップでは、編集対象は [`.env.local`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/.env.local) のみです。デプロイは [`deploy.sh`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/deploy.sh) を実行します。
+通常のセットアップでは、編集対象は [`.env.local`](/Users/rhyizm/Repos/chatapp-gateway/teams/azure/.env.local) のみです。デプロイは [`deploy.sh`](/Users/rhyizm/Repos/chatapp-gateway/teams/azure/deploy.sh) を実行します。
 
 ```sh
-cp infra/azure/.env.example infra/azure/.env.local
-infra/azure/deploy.sh --env infra/azure/.env.local
+cp teams/azure/.env.example teams/azure/.env.local
+teams/azure/deploy.sh --env teams/azure/.env.local
 ```
 
 `01-app-registration.bicep` と `02-bot.bicep` は `deploy.sh` が内部で使用するテンプレートです。通常は直接編集しません。
@@ -45,23 +45,23 @@ Teams app install と RSC 同意は `teams/README.md` を参照してくださ�
 
 | ファイル | 役割 |
 |---|---|
-| [`.env.example`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/.env.example) | 設定値のひな形 |
-| [`.env.local`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/.env.local) | 実際の環境値を設定するファイル |
-| [`deploy.sh`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/deploy.sh) | 一括デプロイを実行するスクリプト |
-| [`README.md`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/README.md) | 手順書 |
+| [`.env.example`](/Users/rhyizm/Repos/chatapp-gateway/teams/azure/.env.example) | 設定値のひな形 |
+| [`.env.local`](/Users/rhyizm/Repos/chatapp-gateway/teams/azure/.env.local) | 実際の環境値を設定するファイル |
+| [`deploy.sh`](/Users/rhyizm/Repos/chatapp-gateway/teams/azure/deploy.sh) | 一括デプロイを実行するスクリプト |
+| [`README.md`](/Users/rhyizm/Repos/chatapp-gateway/teams/azure/README.md) | 手順書 |
 
 ### 内部実装ファイル
 
 | ファイル | 役割 |
 |---|---|
-| [`01-app-registration.bicep`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/01-app-registration.bicep) | Entra app registration を作成する Bicep テンプレート |
-| [`02-bot.bicep`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/02-bot.bicep) | Azure Bot / Teams channel / OAuth connection を作成する Bicep テンプレート |
-| [`bicepconfig.json`](/Users/rhyizm/Repos/chatapp-gateway/infra/azure/bicepconfig.json) | Bicep の拡張設定 |
+| [`01-app-registration.bicep`](/Users/rhyizm/Repos/chatapp-gateway/teams/azure/01-app-registration.bicep) | Entra app registration を作成する Bicep テンプレート |
+| [`02-bot.bicep`](/Users/rhyizm/Repos/chatapp-gateway/teams/azure/02-bot.bicep) | Azure Bot / Teams channel / OAuth connection を作成する Bicep テンプレート |
+| [`bicepconfig.json`](/Users/rhyizm/Repos/chatapp-gateway/teams/azure/bicepconfig.json) | Bicep の拡張設定 |
 
 ## ファイル構成
 
 ```text
-infra/azure/
+teams/azure/
   .env.example
   deploy.sh
   01-app-registration.bicep
@@ -73,13 +73,13 @@ infra/azure/
 ## 1. `.env.local` を作成する
 
 ```sh
-cp infra/azure/.env.example infra/azure/.env.local
+cp teams/azure/.env.example teams/azure/.env.local
 ```
 
 編集対象の設定ファイルは次です。
 
 ```text
-infra/azure/.env.local
+teams/azure/.env.local
 ```
 
 このファイルに Azure / Teams 環境の値を設定します。
@@ -152,13 +152,13 @@ subscription の切り替えは `deploy.sh` が `AZURE_SUBSCRIPTION_ID` を使�
 ## 3. 一括デプロイする
 
 ```sh
-infra/azure/deploy.sh --env infra/azure/.env.local
+teams/azure/deploy.sh --env teams/azure/.env.local
 ```
 
-`--env` を省略した場合は、`infra/azure/.env.local` を読みます。
+`--env` を省略した場合は、`teams/azure/.env.local` を読みます。
 
 ```sh
-infra/azure/deploy.sh
+teams/azure/deploy.sh
 ```
 
 `deploy.sh` は内部で次の順番に処理します。
@@ -359,7 +359,7 @@ Teams へのアップロード、team への追加、RSC 同意までの手順:
 ```sh
 az deployment group create \
   --resource-group rg-chatapp-gateway-dev \
-  --template-file infra/azure/02-bot.bicep \
+  --template-file teams/azure/02-bot.bicep \
   --parameters \
     botName=chatapp-gateway-teams-agent-dev \
     botDisplayName='Chat App Gateway' \

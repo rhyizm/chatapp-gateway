@@ -253,7 +253,7 @@ TEAMS_AGENT_MODEL=gpt-5-mini
 
 ## 11. Teams app manifest を用意する
 
-`infra/azure/deploy.sh` を使った場合、placeholder 済みの manifest が生成されています。
+`teams/azure/deploy.sh` を使った場合、placeholder 済みの manifest が生成されています。
 
 ```text
 teams/generated/manifest.json
