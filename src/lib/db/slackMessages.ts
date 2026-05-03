@@ -1,6 +1,7 @@
 import getDb from "./client";
 import { slackMessages, slackAttachments } from "./schema";
 import type { Attachment } from "../../types/attachment";
+import { enqueuePendingOcrResult } from "./ocrResults";
 
 export interface SlackMessageParams {
   eventId: string;
@@ -69,7 +70,7 @@ export async function insertSlackAttachment(params: SlackAttachmentParams): Prom
     })
     .onConflictDoNothing();
 
-  return {
+  const result: Attachment = {
     id: params.id,
     sourceType: "slack",
     sourceId: params.messageId,
@@ -79,4 +80,10 @@ export async function insertSlackAttachment(params: SlackAttachmentParams): Prom
     filePath: params.filePath ?? null,
     createdAt: new Date().toISOString(),
   };
+
+  if (process.env.OCR_ENABLED === "true") {
+    await enqueuePendingOcrResult(result);
+  }
+
+  return result;
 }

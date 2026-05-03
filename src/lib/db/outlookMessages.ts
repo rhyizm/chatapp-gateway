@@ -2,6 +2,7 @@ import getDb from "./client";
 import { outlookMessages, outlookAttachments } from "./schema";
 import type { MailMessage, Attachment as GraphAttachment } from "../graphClient";
 import type { Attachment } from "../../types/attachment";
+import { enqueuePendingOcrResult } from "./ocrResults";
 
 export async function upsertOutlookMessage(message: MailMessage): Promise<void> {
   const db = await getDb();
@@ -47,7 +48,7 @@ export async function insertOutlookAttachment(
     })
     .onConflictDoNothing();
 
-  return {
+  const result: Attachment = {
     id: attachment.id,
     sourceType: "outlook",
     sourceId: messageId,
@@ -57,4 +58,10 @@ export async function insertOutlookAttachment(
     filePath,
     createdAt: new Date().toISOString(),
   };
+
+  if (process.env.OCR_ENABLED === "true") {
+    await enqueuePendingOcrResult(result);
+  }
+
+  return result;
 }

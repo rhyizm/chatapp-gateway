@@ -71,6 +71,13 @@
       "when": 1777766400000,
       "tag": "0009_add_outlook_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1777735807342,
+      "tag": "0010_pink_madripoor",
+      "breakpoints": true
     }
   ]
 }

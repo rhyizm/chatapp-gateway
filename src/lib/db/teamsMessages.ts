@@ -2,6 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import getDb from "./client";
 import { teamsAttachments, teamsConversationRefs, teamsMessages } from "./schema";
 import type { Attachment } from "../../types/attachment";
+import { enqueuePendingOcrResult } from "./ocrResults";
 
 export interface TeamsMessageParams {
   id: string;
@@ -91,7 +92,7 @@ export async function insertTeamsAttachment(params: TeamsAttachmentParams): Prom
     })
     .onConflictDoNothing();
 
-  return {
+  const result: Attachment = {
     id: params.id,
     sourceType: "teams",
     sourceId: params.messageId,
@@ -101,6 +102,12 @@ export async function insertTeamsAttachment(params: TeamsAttachmentParams): Prom
     filePath: params.filePath ?? null,
     createdAt: new Date().toISOString(),
   };
+
+  if (process.env.OCR_ENABLED === "true") {
+    await enqueuePendingOcrResult(result);
+  }
+
+  return result;
 }
 
 export async function upsertTeamsConversationRef(params: TeamsConversationRefParams): Promise<void> {

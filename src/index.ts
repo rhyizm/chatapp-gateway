@@ -9,6 +9,8 @@ import { adminOutlookRouter } from "./routes/admin/outlook";
 import { createSlackRouter } from "./routes/slack";
 import { createTeamsRouter } from "./routes/teams";
 import { createTeamsApp } from "./lib/teams/app";
+import { processOcrQueue } from "./lib/ocr/processQueue";
+import { logger } from "./lib/logger";
 
 const loadLocalSettingsEnv = () => {
   const settingsPath = path.resolve(process.cwd(), "local.settings.json");
@@ -49,4 +51,12 @@ if (require.main === module) {
   const port = Number(process.env.PORT ?? 3000);
   serve({ fetch: app.fetch, port });
   console.log(`[INFO] Hono server listening on http://localhost:${port}`);
+
+  if (process.env.OCR_ENABLED === "true") {
+    const interval = Number(process.env.OCR_POLL_INTERVAL_MS ?? 60_000);
+    setInterval(() => {
+      processOcrQueue().catch((e: Error) => logger.error(`[OCR] Queue error: ${e.message}`));
+    }, interval);
+    logger.log(`[INFO] OCR queue processor started (interval: ${interval}ms)`);
+  }
 }

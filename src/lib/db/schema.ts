@@ -211,6 +211,29 @@ export const teamsAttachments = sqliteTable("teams_attachments", {
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
+export const ocrResults = sqliteTable(
+  "ocr_results",
+  {
+    id: text("id").primaryKey(),
+    sourceType: text("source_type", { enum: ["outlook", "slack", "teams"] }).notNull(),
+    attachmentId: text("attachment_id").notNull(),
+    filePath: text("file_path"),
+    presetId: text("preset_id").notNull(),
+    status: text("status", { enum: ["pending", "processing", "completed", "failed"] }).notNull().default("pending"),
+    jobId: text("job_id"),
+    result: text("result"),
+    errorMessage: text("error_message"),
+    retryCount: integer("retry_count").notNull().default(0),
+    requestedAt: text("requested_at"),
+    completedAt: text("completed_at"),
+    createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => ({
+    sourceAttachmentUniq: uniqueIndex("ocr_results_source_attachment_uniq").on(table.sourceType, table.attachmentId),
+    statusIdx: index("ocr_results_status_idx").on(table.status),
+  }),
+);
+
 export const teamsConversationRefs = sqliteTable(
   "teams_conversation_refs",
   {
