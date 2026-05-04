@@ -33,11 +33,24 @@ export async function markOcrProcessing(id: string): Promise<void> {
     .where(eq(ocrResults.id, id));
 }
 
-export async function markOcrCompleted(id: string, jobId: string, result: string): Promise<void> {
+export async function markOcrCompleted(
+  id: string,
+  jobId: string,
+  result: string,
+  documentType: "invoice" | "receipt" | "other" | null,
+  summary: string | null,
+): Promise<void> {
   const db = await getDb();
   await db
     .update(ocrResults)
-    .set({ status: "completed", jobId, result, completedAt: new Date().toISOString() })
+    .set({
+      status: "completed",
+      jobId,
+      result,
+      documentType,
+      summary,
+      completedAt: new Date().toISOString(),
+    })
     .where(eq(ocrResults.id, id));
 }
 

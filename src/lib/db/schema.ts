@@ -222,6 +222,8 @@ export const ocrResults = sqliteTable(
     status: text("status", { enum: ["pending", "processing", "completed", "failed"] }).notNull().default("pending"),
     jobId: text("job_id"),
     result: text("result"),
+    documentType: text("document_type", { enum: ["invoice", "receipt", "other"] }),
+    summary: text("summary"),
     errorMessage: text("error_message"),
     retryCount: integer("retry_count").notNull().default(0),
     requestedAt: text("requested_at"),

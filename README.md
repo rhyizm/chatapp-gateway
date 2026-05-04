@@ -11,6 +11,8 @@ LINE / Slack / Mail の Webhook を受け取り、AI エージェントに処理
 | `POST /api/slack` | Slack Events API |
 | `POST /api/teams` | Microsoft Teams / Azure Bot message endpoint |
 
+各チャネル経由で受信した添付ファイルは、minOCR と連携して OCR + 構造化抽出をかけることもできます（[OCR 処理 (minOCR 連携)](#ocr-処理-minocr-連携)）。
+
 ---
 
 ## Teams の接続手順
@@ -461,6 +463,59 @@ npm run dev:7071
 ### デフォルトチャンネルの挙動
 
 `slackChannelConfigs` に登録されていないチャンネルでは、ボットへの `@メンション` のみ AI が返信する（Codex は使用しない）。
+
+---
+
+## OCR 処理 (minOCR 連携)
+
+Outlook / Slack / Teams 経由で受信した添付ファイル (`*_attachments` テーブル) を、バックグラウンドワーカーが順次 [minOCR](https://app.minocr.com) に投げて、OCR 結果と構造化抽出結果を `ocr_results` テーブルに保存します。
+
+### 仕組み
+
+```
+添付保存時に enqueuePendingOcrResult() で ocr_results に pending 行を作成
+        │
+        ▼
+OCR_ENABLED=true なら起動時にポーリングワーカが立ち上がる
+（src/index.ts: setInterval(processOcrQueue, OCR_POLL_INTERVAL_MS)）
+        │
+        ▼
+pending 行を取り出し → minOCR /api/v1/ocr/run に file + presetId で POST
+        │
+        ▼
+レスポンスを ocr_results.result に JSON 文字列として保存
+formattedResults[].result.rows[] から documentType / summary を抽出して
+それぞれ ocr_results.document_type / ocr_results.summary に保存
+        │
+        ▼
+失敗時は retry_count を加算し、OCR_MAX_RETRIES に達したら status=failed で停止
+```
+
+実装箇所:
+
+- ワーカ: [src/lib/ocr/processQueue.ts](/Users/rhyizm/Repos/chatapp-gateway/src/lib/ocr/processQueue.ts)
+- minOCR クライアント: [src/lib/ocr/client.ts](/Users/rhyizm/Repos/chatapp-gateway/src/lib/ocr/client.ts)
+- DB アクセス: [src/lib/db/ocrResults.ts](/Users/rhyizm/Repos/chatapp-gateway/src/lib/db/ocrResults.ts)
+- スキーマ: `ocr_results` ([src/lib/db/schema.ts](/Users/rhyizm/Repos/chatapp-gateway/src/lib/db/schema.ts))
+
+### 必要な環境変数
+
+| 変数 | 必須 | 既定値 | 用途 |
+|---|---|---|---|
+| `MINOCR_API_KEY` | ✅ | — | minOCR API の Bearer 認証キー |
+| `MINOCR_PRESET_ID` | ✅ | — | minOCR 側で作成済みの抽出プリセット ID。**未設定だと添付がキューに登録されない**（`enqueuePendingOcrResult` が no-op で抜ける） |
+| `OCR_ENABLED` | 任意 | `false` | `"true"` で起動時にバックグラウンドワーカを立ち上げる。それ以外の値ではワーカは動かず、`pending` 行が蓄積するだけになる |
+| `OCR_POLL_INTERVAL_MS` | 任意 | `60000` | ワーカのポーリング間隔 (ms) |
+| `OCR_MAX_RETRIES` | 任意 | `3` | minOCR 呼び出し失敗時の最大リトライ回数。超えると `status=failed` で停止 |
+
+### `documentType` / `summary` の抽出仕様
+
+minOCR のレスポンス `formattedResults[].result.rows[]` を全て走査し、`documentType` キーを持つ行と `summary` キーを持つ行をそれぞれ最初に見つかった値を採用します（フォーマッタの順序非依存）。
+
+- `documentType` は `.toLowerCase()` で正規化し、`invoice` / `receipt` / `other` のいずれかにマッチした場合のみ保存。それ以外の値や未取得時は `null`
+- `summary` は文字列ならそのまま保存、未取得時は `null`
+
+minOCR プリセットのフォーマッタ定義に `documentType` / `summary` を含めていないと、両カラムは常に `null` になります。
 
 ---
 
