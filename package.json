@@ -4,7 +4,7 @@
   "description": "",
   "main": "dist/src/functions/*.js",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/copyResources.js",
     "watch": "tsc -w",
     "clean": "rimraf dist",
     "prestart": "npm run clean && npm run build",
@@ -12,6 +12,7 @@
     "start": "PORT=7071 node dist/src/index.js",
     "dev:7071": "PORT=7071 tsx src/index.ts",
     "test": "echo \"No tests yet...\"",
+    "agent:document:test": "tsx scripts/testDocumentRetrievalAgent.ts",
     "drizzle:generate": "drizzle-kit generate",
     "drizzle:migrate": "drizzle-kit migrate",
     "drizzle:push": "drizzle-kit push",
@@ -21,12 +22,14 @@
     "@azure/functions": "^4.0.0",
     "@hono/node-server": "^1.19.9",
     "@libsql/client": "^0.10.0",
+    "@llamaindex/openai": "^0.4.23",
     "@microsoft/teams.apps": "^2.0.7",
     "@openai/codex-sdk": "^0.130.0",
     "@slack/bolt": "^4.6.0",
     "@unified-llm/core": "^0.6.8",
     "drizzle-orm": "^0.45.1",
-    "hono": "^4.11.7"
+    "hono": "^4.11.7",
+    "llamaindex": "^0.12.1"
   },
   "devDependencies": {
     "@types/node": "22.x",

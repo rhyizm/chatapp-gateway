@@ -2,7 +2,7 @@ import type { webApi } from "@slack/bolt";
 type WebClient = webApi.WebClient;
 import { upsertSlackMessage, insertSlackAttachment } from "../db/slackMessages";
 import { callSlackThreadAgent } from "../ai/callSlackThreadAgent";
-import { callSlackRegulationAgent } from "../ai/callSlackRegulationAgent";
+import { callDocumentRetrievalAgent } from "../ai/callDocumentRetrievalAgent";
 import { createCodexChannelHandler } from "./handlers/codexChannel";
 import { slackChannelConfigs } from "../../config/slackChannels";
 
@@ -93,7 +93,7 @@ const defaultHandler: ChannelHandler = async ({ event, eventId, teamId, client, 
   }
 
   try {
-    const reply = await callSlackRegulationAgent({ threadMessages, userMessage });
+    const reply = await callDocumentRetrievalAgent({ threadMessages, userMessage });
     const threadTs = event.thread_ts ?? event.ts;
     const postResult = await client.chat.postMessage({
       channel: event.channel,

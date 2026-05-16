@@ -1,7 +1,3 @@
-// src/lib/ai/tools/getProjectOutline.ts
-
-import { execFileSync } from "node:child_process";
-
 export const callAssignedSoftwareEngineerSchema = {
   type: "function",
   name: "callAssignedSoftwareEngineer",
@@ -37,10 +33,15 @@ function coerceProjectRoot(value: unknown): string | null {
   return null;
 }
 
-export function callAssignedSoftwareEngineer(params: {
+async function getCodex() {
+  const { Codex } = await import("@openai/codex-sdk");
+  return new Codex();
+}
+
+export async function callAssignedSoftwareEngineer(params: {
   projectRoot: string;
   workDescription: string;
-}): string {
+}): Promise<string> {
   const projectRoot = coerceProjectRoot(params.projectRoot);
   if (!projectRoot) {
     return "Failed to call assigned software engineer: projectRoot must be a string path.";
@@ -49,15 +50,13 @@ export function callAssignedSoftwareEngineer(params: {
     return "Failed to call assigned software engineer: workDescription must be a non-empty string.";
   }
   try {
-    const output = execFileSync(
-      "louie",
-      [params.workDescription],
-      { cwd: projectRoot, encoding: "utf8" },
-    );
-    return output.trim();
+    const codex = await getCodex();
+    const thread = codex.startThread({ workingDirectory: projectRoot });
+    const turn = await thread.run(params.workDescription);
+    return turn.finalResponse.trim();
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Unknown error while running louie.";
+      error instanceof Error ? error.message : "Unknown error while running codex.";
     return `Failed to call assigned software engineer for ${params.projectRoot}: ${message}`;
   }
 }
