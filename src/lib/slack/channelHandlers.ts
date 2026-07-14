@@ -4,7 +4,7 @@ import { upsertSlackMessage, insertSlackAttachment } from "../db/slackMessages";
 import { callDocumentRetrievalAgent } from "../ai/callDocumentRetrievalAgent";
 import { callSlackRegulationAgent } from "../ai/callSlackRegulationAgent";
 import { createCodexChannelHandler } from "./handlers/codexChannel";
-import { slackChannelConfigs } from "../../config/slackChannels";
+import { projectConfigs } from "../../config/projects";
 import { normalizeSlackMessageEvent, type SlackMessageEvent } from "./messageEvents";
 
 export type { SlackMessageEvent };
@@ -124,11 +124,11 @@ const regulationHandler = createMentionAgentHandler(callSlackRegulationAgent);
 
 function buildChannelHandlers(): Record<string, ChannelHandler> {
   const handlers: Record<string, ChannelHandler> = {};
-  for (const [channelId, config] of Object.entries(slackChannelConfigs)) {
+  for (const config of projectConfigs) {
     if (config.type === "codex") {
-      handlers[channelId] = createCodexChannelHandler(config.projectRoot, config.triggerOn);
+      handlers[config.slackChannelId] = createCodexChannelHandler(config.projectRoot, config.triggerOn);
     } else if (config.type === "regulation") {
-      handlers[channelId] = regulationHandler;
+      handlers[config.slackChannelId] = regulationHandler;
     }
   }
   return handlers;
