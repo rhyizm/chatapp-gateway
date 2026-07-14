@@ -3,7 +3,9 @@ import path from "node:path";
 
 const REGULATIONS_PATH = path.resolve(
   process.cwd(),
-  "data/rag/機密情報に関する規定一覧.md",
+  "resources",
+  "rag",
+  "機密情報に関する規定一覧.md",
 );
 
 const regulations = fs.readFileSync(REGULATIONS_PATH, "utf8");

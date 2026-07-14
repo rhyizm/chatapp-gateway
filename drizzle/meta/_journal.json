@@ -75,8 +75,29 @@
     {
       "idx": 10,
       "version": "6",
-      "when": 1777735807342,
+      "when": 1777766400001,
       "tag": "0010_pink_madripoor",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1783247989407,
+      "tag": "0011_quick_juggernaut",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1783434446192,
+      "tag": "0012_conscious_bullseye",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1783517730637,
+      "tag": "0013_slim-users",
       "breakpoints": true
     }
   ]

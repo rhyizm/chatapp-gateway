@@ -36,6 +36,29 @@ export async function getProjectsByUserId(userId: string): Promise<Project[]> {
   }));
 }
 
+/** LLM 候補用: active な Project を取得する (issues/06 §7.1)。 */
+export async function listActiveContextProjects(limit = 5): Promise<
+  Array<{ id: string; name: string; description: string | null; aliases: string[] }>
+> {
+  const db = await getDb();
+  const rows = await db.select().from(projects).where(eq(projects.status, "active")).limit(limit);
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    aliases: safeParseAliases(row.aliasesJson),
+  }));
+}
+
+function safeParseAliases(json: string): string[] {
+  try {
+    const parsed = JSON.parse(json);
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function isProjectInTenant(
   tenantId: string,
   projectId: string,

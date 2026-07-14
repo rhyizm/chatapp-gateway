@@ -12,17 +12,26 @@ import {
   verifyLineSignature,
 } from "../lib/utils/lineWebhook";
 import { incrementUserChatRollups } from "../lib/db/userChatRollups";
+import { upsertLineMessage } from "../lib/db/lineMessages";
 import getDb from "../lib/db/client";
 import { users } from "../lib/db/schema";
 import { getUserByLineId } from "../lib/db/users";
-import { callInheritanceConsultantAgent } from "../lib/ai/callInheritanceConsultantAgent";
+import { callChatAgent } from "../lib/ai/callChatAgent";
 import { logger } from "../lib/logger";
+import type { LineEvent } from "../types/line";
 
 const parseAdminIds = (value: string | undefined): string[] =>
   (value ?? "")
     .split(",")
     .map((entry) => entry.trim())
     .filter(Boolean);
+
+function getLineSourceId(source: LineEvent["source"]): string | null {
+  if (!source) return null;
+  if (source.type === "group") return source.groupId ?? null;
+  if (source.type === "room") return source.roomId ?? null;
+  return source.userId ?? null;
+}
 
 export const lineRouter = new Hono();
 
@@ -84,6 +93,26 @@ lineRouter.post("/", async (c) => {
     if (followUserId && !receivedMessage) {
       logger.log(`[INFO] LINE follow event received. userId=${followUserId}`);
       return c.text("ok", 200);
+    }
+
+    const messageEvent = getFirstMessageEvent(payload);
+    if (messageEvent?.message) {
+      try {
+        await upsertLineMessage({
+          id: messageEvent.message.id ?? randomUUID(),
+          userId: user?.id ?? null,
+          lineUserId: messageEvent.source?.userId ?? null,
+          replyToken: messageEvent.replyToken ?? null,
+          messageType: messageEvent.message.type ?? "unknown",
+          text: messageEvent.message.type === "text" ? messageEvent.message.text ?? "" : "",
+          sourceType: messageEvent.source?.type ?? null,
+          sourceId: getLineSourceId(messageEvent.source),
+          timestamp: messageEvent.timestamp ?? null,
+          rawEvent: messageEvent,
+        });
+      } catch (e) {
+        logger.warn(`Failed to save LINE message: ${(e as Error).message}`);
+      }
     }
 
     const isAdmin = user?.role === "admin" || adminIds.includes(user?.lineId ?? "");
@@ -167,13 +196,13 @@ lineRouter.post("/", async (c) => {
           logger.error(`Push error: ${(e as Error).message}`);
         }
       } else {
-        const replyText = await callInheritanceConsultantAgent({
+        const replyText = await callChatAgent({
           userId: user?.id ?? null,
           content: input,
         });
 
         if (!replyText) {
-          logger.error("Inheritance consultant agent did not return output.");
+          logger.error("Chat agent did not return output.");
           return c.text("No message", 200);
         }
 

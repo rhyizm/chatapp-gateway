@@ -3,6 +3,7 @@ import getDb from "./client";
 import { teamsAttachments, teamsConversationRefs, teamsMessages } from "./schema";
 import type { Attachment } from "../../types/attachment";
 import { enqueuePendingOcrResult } from "./ocrResults";
+import { enqueueNormalizeMessage } from "../context/enqueueNormalize";
 
 export interface TeamsMessageParams {
   id: string;
@@ -75,6 +76,8 @@ export async function upsertTeamsMessage(params: TeamsMessageParams): Promise<vo
       createdDateTime: params.createdDateTime ?? null,
     })
     .onConflictDoNothing();
+
+  await enqueueNormalizeMessage("teams", "teams_messages", params.id);
 }
 
 export async function insertTeamsAttachment(params: TeamsAttachmentParams): Promise<Attachment> {

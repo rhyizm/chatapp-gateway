@@ -6,10 +6,14 @@ import { createSlackApp } from "./lib/slack/app";
 import { lineRouter } from "./routes/line";
 import { outlookRouter } from "./routes/outlook";
 import { adminOutlookRouter } from "./routes/admin/outlook";
+import { adminContextRouter } from "./routes/admin/context";
 import { createSlackRouter } from "./routes/slack";
 import { createTeamsRouter } from "./routes/teams";
+import { contextRouter } from "./routes/context";
 import { createTeamsApp } from "./lib/teams/app";
 import { processOcrQueue } from "./lib/ocr/processQueue";
+import { processContextJobQueue } from "./lib/context/jobs/processQueue";
+import { registerContextJobHandlers } from "./lib/context/jobs/registerHandlers";
 import { logger } from "./lib/logger";
 
 const loadLocalSettingsEnv = () => {
@@ -42,8 +46,10 @@ const app = new Hono();
 app.route("/api/line", lineRouter);
 app.route("/api/outlook", outlookRouter);
 app.route("/api/admin/outlook/subscriptions", adminOutlookRouter);
+app.route("/api/admin/context", adminContextRouter);
 app.route("/api/slack", createSlackRouter(slackSetup));
 app.route("/api/teams", createTeamsRouter(teamsSetup));
+app.route("/api/context", contextRouter);
 
 export default app;
 
@@ -58,5 +64,14 @@ if (require.main === module) {
       processOcrQueue().catch((e: Error) => logger.error(`[OCR] Queue error: ${e.message}`));
     }, interval);
     logger.log(`[INFO] OCR queue processor started (interval: ${interval}ms)`);
+  }
+
+  if (process.env.CONTEXT_LAYER_ENABLED === "true") {
+    registerContextJobHandlers();
+    const interval = Number(process.env.CONTEXT_POLL_INTERVAL_MS ?? 15_000);
+    setInterval(() => {
+      processContextJobQueue().catch((e: Error) => logger.error(`[Context] Queue error: ${e.message}`));
+    }, interval);
+    logger.log(`[INFO] Context job processor started (interval: ${interval}ms)`);
   }
 }

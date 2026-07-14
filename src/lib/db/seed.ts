@@ -30,7 +30,6 @@ async function seed(): Promise<void> {
   await db.insert(users).values([
     {
       id: "Ud6a9569cab7644e115cae87de1765c53",
-      name: "Ryohei Imaizumi",
       tenantId: "louie-tenant",
       currentProjectId: "louie",
     },

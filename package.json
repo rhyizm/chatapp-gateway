@@ -11,12 +11,13 @@
     "func:start": "func start",
     "start": "PORT=7071 node dist/src/index.js",
     "dev:7071": "PORT=7071 tsx src/index.ts",
-    "test": "echo \"No tests yet...\"",
+    "test": "vitest run",
     "agent:document:test": "tsx scripts/testDocumentRetrievalAgent.ts",
     "drizzle:generate": "drizzle-kit generate",
     "drizzle:migrate": "drizzle-kit migrate",
     "drizzle:push": "drizzle-kit push",
-    "db:seed": "tsx src/lib/db/seed.ts"
+    "db:seed": "tsx src/lib/db/seed.ts",
+    "context:backfill": "tsx scripts/backfillContextLayer.ts"
   },
   "dependencies": {
     "@azure/functions": "^4.0.0",
@@ -24,7 +25,7 @@
     "@libsql/client": "^0.10.0",
     "@llamaindex/openai": "^0.4.23",
     "@microsoft/teams.apps": "^2.0.7",
-    "@openai/codex-sdk": "^0.130.0",
+    "@openai/codex-sdk": "^0.144.1",
     "@slack/bolt": "^4.6.0",
     "@unified-llm/core": "^0.6.8",
     "drizzle-orm": "^0.45.1",
@@ -38,6 +39,7 @@
     "drizzle-kit": "^0.31.8",
     "rimraf": "^5.0.0",
     "tsx": "^4.19.2",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "vitest": "^3.0.0"
   }
 }

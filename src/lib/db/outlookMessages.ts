@@ -3,6 +3,7 @@ import { outlookMessages, outlookAttachments } from "./schema";
 import type { MailMessage, Attachment as GraphAttachment } from "../graphClient";
 import type { Attachment } from "../../types/attachment";
 import { enqueuePendingOcrResult } from "./ocrResults";
+import { enqueueNormalizeMessage } from "../context/enqueueNormalize";
 
 export async function upsertOutlookMessage(message: MailMessage): Promise<void> {
   const db = await getDb();
@@ -27,6 +28,8 @@ export async function upsertOutlookMessage(message: MailMessage): Promise<void> 
       internetMessageId: message.internetMessageId,
     })
     .onConflictDoNothing();
+
+  await enqueueNormalizeMessage("outlook", "outlook_messages", message.id);
 }
 
 export async function insertOutlookAttachment(

@@ -5,6 +5,7 @@ export type LineWebhookPayload = {
 export type LineEvent = {
   type?: string;
   replyToken?: string;
+  timestamp?: number;
   source?: {
     type?: "user" | "group" | "room";
     userId?: string;

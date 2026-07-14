@@ -2,6 +2,7 @@ import getDb from "./client";
 import { slackMessages, slackAttachments } from "./schema";
 import type { Attachment } from "../../types/attachment";
 import { enqueuePendingOcrResult } from "./ocrResults";
+import { enqueueNormalizeMessage } from "../context/enqueueNormalize";
 
 export interface SlackMessageParams {
   eventId: string;
@@ -52,6 +53,8 @@ export async function upsertSlackMessage(params: SlackMessageParams): Promise<vo
       hasFiles: params.hasFiles,
     })
     .onConflictDoNothing();
+
+  await enqueueNormalizeMessage("slack", "slack_messages", params.eventId);
 }
 
 export async function insertSlackAttachment(params: SlackAttachmentParams): Promise<Attachment> {

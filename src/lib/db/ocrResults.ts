@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import getDb from "./client";
 import { ocrResults } from "./schema";
 import type { Attachment } from "../../types/attachment";
@@ -52,6 +52,21 @@ export async function markOcrCompleted(
       completedAt: new Date().toISOString(),
     })
     .where(eq(ocrResults.id, id));
+}
+
+/** 正規化レイヤー用: attachment に対応する完了済み OCR 結果を返す (issues/04 §9.2)。 */
+export async function getCompletedOcrResultByAttachment(
+  sourceType: "outlook" | "slack" | "teams",
+  attachmentId: string,
+): Promise<{ id: string; summary: string | null } | undefined> {
+  const db = await getDb();
+  const [row] = await db
+    .select({ id: ocrResults.id, summary: ocrResults.summary, status: ocrResults.status })
+    .from(ocrResults)
+    .where(and(eq(ocrResults.sourceType, sourceType), eq(ocrResults.attachmentId, attachmentId)))
+    .limit(1);
+  if (!row || row.status !== "completed") return undefined;
+  return { id: row.id, summary: row.summary };
 }
 
 export async function markOcrFailed(id: string, errorMessage: string, currentRetryCount: number, maxRetries: number): Promise<void> {

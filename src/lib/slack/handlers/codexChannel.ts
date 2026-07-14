@@ -1,6 +1,7 @@
 import { upsertSlackMessage, insertSlackAttachment } from "../../db/slackMessages";
 import { getCodexThreadId, saveCodexThreadId } from "../../db/slackCodexThreads";
 import type { ChannelHandler } from "../channelHandlers";
+import { normalizeSlackMessageEvent } from "../messageEvents";
 
 // @openai/codex-sdk は ESM only のため dynamic import でロード
 async function getCodex() {
@@ -13,26 +14,32 @@ export function createCodexChannelHandler(
   triggerOn: "all" | "mention" = "all",
 ): ChannelHandler {
   return async ({ event, eventId, teamId, client, botUserId }) => {
+    const message = normalizeSlackMessageEvent(event);
+    if (!message) {
+      console.log(`[Slack/codex] 保存対象外のメッセージイベントをスキップ: ${eventId}`);
+      return;
+    }
+
     // DB 保存
     await upsertSlackMessage({
       eventId,
       teamId,
-      channelId: event.channel,
-      channelType: event.channel_type,
-      userId: event.user,
-      text: event.text ?? "",
-      ts: event.ts,
-      eventTs: event.event_ts,
-      clientMsgId: event.client_msg_id,
-      subtype: event.subtype,
-      threadTs: event.thread_ts,
-      parentUserId: event.parent_user_id,
-      blocks: event.blocks,
-      hasFiles: Array.isArray(event.files) && event.files.length > 0,
+      channelId: message.channelId,
+      channelType: message.channelType,
+      userId: message.userId,
+      text: message.text,
+      ts: message.ts,
+      eventTs: message.eventTs,
+      clientMsgId: message.clientMsgId,
+      subtype: message.subtype,
+      threadTs: message.threadTs,
+      parentUserId: message.parentUserId,
+      blocks: message.blocks,
+      hasFiles: message.files.length > 0,
     });
     console.log(`[Slack/codex] メッセージをDBに保存: ${eventId}`);
 
-    for (const file of event.files ?? []) {
+    for (const file of message.files) {
       await insertSlackAttachment({
         id: file.id,
         messageId: eventId,
@@ -45,19 +52,21 @@ export function createCodexChannelHandler(
       console.log(`[Slack/codex] 添付ファイルをDBに保存: ${file.id} (${file.name})`);
     }
 
-    const text = event.text?.trim();
+    if (!message.shouldRespond) return;
+
+    const text = message.text.trim();
     if (!text) return;
 
-    if (triggerOn === "mention" && !event.text?.includes(`<@${botUserId}>`)) return;
+    if (triggerOn === "mention" && !message.text.includes(`<@${botUserId}>`)) return;
 
-    const isThreadReply = event.thread_ts !== undefined;
-    const slackThreadTs = event.thread_ts ?? event.ts;
+    const isThreadReply = message.threadTs !== undefined;
+    const slackThreadTs = message.threadTs ?? message.ts;
 
     let reply: string;
     const codex = await getCodex();
 
     if (isThreadReply) {
-      const codexThreadId = await getCodexThreadId(event.channel, slackThreadTs);
+      const codexThreadId = await getCodexThreadId(message.channelId, slackThreadTs);
 
       if (codexThreadId) {
         console.log(`[Slack/codex] Codex スレッド再開: ${codexThreadId}`);
@@ -71,7 +80,7 @@ export function createCodexChannelHandler(
         reply = turn.finalResponse;
         const codexId = thread.id;
         if (codexId) {
-          await saveCodexThreadId(event.channel, slackThreadTs, codexId);
+          await saveCodexThreadId(message.channelId, slackThreadTs, codexId);
         }
       }
     } else {
@@ -81,13 +90,13 @@ export function createCodexChannelHandler(
       reply = turn.finalResponse;
       const codexId = thread.id;
       if (codexId) {
-        await saveCodexThreadId(event.channel, slackThreadTs, codexId);
+        await saveCodexThreadId(message.channelId, slackThreadTs, codexId);
         console.log(`[Slack/codex] Codex スレッドID保存: ${codexId} → slackThreadTs=${slackThreadTs}`);
       }
     }
 
     await client.chat.postMessage({
-      channel: event.channel,
+      channel: message.channelId,
       text: reply,
       thread_ts: slackThreadTs,
     });
