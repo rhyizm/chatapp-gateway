@@ -11,7 +11,7 @@ async function getCodex() {
 
 export function createCodexChannelHandler(
   projectRoot: string,
-  triggerOn: "all" | "mention" = "all",
+  triggerOn: "all" | "mention" = "mention",
 ): ChannelHandler {
   return async ({ event, eventId, teamId, client, botUserId }) => {
     const message = normalizeSlackMessageEvent(event);

@@ -1,5 +1,5 @@
 import { App } from "@microsoft/teams.apps";
-import { defaultTeamsChannelConfig, teamsChannelConfigs } from "../../config/teamsChannels";
+import { defaultProjectConfig, defaultTeamsProjectConfig, projectConfigs } from "../../config/projects";
 import { callTeamsRetrievalAgent } from "../ai/callTeamsRetrievalAgent";
 import { getRecentTeamsChannelMessages, getTeamsThreadMessages, upsertTeamsMessage } from "../db/teamsMessages";
 import { logger } from "../logger";
@@ -39,15 +39,16 @@ function getApplicationIdUri(clientId: string): string | undefined {
 }
 
 function getRetrievalDataSources(channelId?: string | null): RetrievalDataSource[] {
-  const config = channelId ? teamsChannelConfigs[channelId] : undefined;
-  const configured = config?.retrievalDataSources ?? defaultTeamsChannelConfig.retrievalDataSources ?? ["sharePoint"];
+  const config = channelId ? projectConfigs.find((project) => project.teamsChannelId === channelId) : undefined;
+  const configured =
+    config?.teamsRetrievalDataSources ?? defaultTeamsProjectConfig.teamsRetrievalDataSources ?? ["sharePoint"];
   return configured;
 }
 
 function shouldRespond(activity: TeamsActivity): boolean {
   const channelId = getTeamsChannelData(activity).channel?.id;
-  const config = channelId ? teamsChannelConfigs[channelId] : undefined;
-  const triggerOn = config?.triggerOn ?? defaultTeamsChannelConfig.triggerOn ?? "mention";
+  const config = channelId ? projectConfigs.find((project) => project.teamsChannelId === channelId) : undefined;
+  const triggerOn = config?.triggerOn ?? defaultProjectConfig.triggerOn;
   return triggerOn === "all" || isTeamsBotMentioned(activity);
 }
 
@@ -105,8 +106,9 @@ async function handleTeamsMessage(context: {
   ]);
 
   const dataSources = getRetrievalDataSources(channelId);
+  const projectConfig = channelId ? projectConfigs.find((project) => project.teamsChannelId === channelId) : undefined;
   const filterExpression =
-    (channelId ? teamsChannelConfigs[channelId]?.retrievalFilterExpression : undefined) ??
+    projectConfig?.teamsRetrievalFilterExpression ??
     process.env.TEAMS_RETRIEVAL_FILTER_EXPRESSION;
 
   const retrievalHits: RetrievalHit[] = [];

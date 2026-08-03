@@ -125,6 +125,8 @@ const regulationHandler = createMentionAgentHandler(callSlackRegulationAgent);
 function buildChannelHandlers(): Record<string, ChannelHandler> {
   const handlers: Record<string, ChannelHandler> = {};
   for (const config of projectConfigs) {
+    if (!config.slackChannelId) continue;
+
     if (config.type === "codex") {
       handlers[config.slackChannelId] = createCodexChannelHandler(config.projectRoot, config.triggerOn);
     } else if (config.type === "regulation") {
